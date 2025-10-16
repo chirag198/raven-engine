@@ -1,0 +1,39 @@
+# RAVEN Security Platform Requirements
+# Application Logic Orchestrator with Vulnerability Scanner
+
+# Core dependencies
+pydantic>=2.0.0,<3.0.0
+asyncio-mqtt>=0.16.0
+python-dateutil>=2.8.0
+
+# Networking and scanning
+python-nmap>=0.7.1
+requests>=2.31.0
+aiohttp>=3.8.0
+
+# Data processing and export
+pandas>=2.0.0
+lxml>=4.9.0
+jinja2>=3.1.0
+
+# Logging and configuration
+pyyaml>=6.0
+python-dotenv>=1.0.0
+
+# Testing (optional)
+pytest>=7.0.0
+pytest-asyncio>=0.21.0
+pytest-mock>=3.10.0
+
+# Development tools (optional)
+black>=23.0.0
+isort>=5.12.0
+mypy>=1.5.0
+flake8>=6.0.0
+
+# Optional performance improvements
+uvloop>=0.17.0; sys_platform != "win32"
+
+# Documentation (optional)
+mkdocs>=1.5.0
+mkdocs-material>=9.0.0

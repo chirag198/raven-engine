@@ -1,92 +1,553 @@
-# raven-engine
+# 🛡️ RAVEN Security Platform
 
+> **R**apid **A**nalysis & **V**ulnerability **E**valuation **N**etwork
 
+A comprehensive security analysis platform that orchestrates multiple analysis types through a unified interface.
 
-## Getting started
+## 🎯 Overview
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+RAVEN is a modular security platform designed to coordinate and execute comprehensive security assessments across multiple domains:
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+- **🔍 System Analysis** - Network scanning, vulnerability detection, CVE enrichment
+- **💻 Code Analysis** - Static code analysis, security scanning, quality assessment *(Integration Ready)*
+- **🌐 Web Analysis** - Web application security testing, endpoint analysis *(Integration Ready)*
 
-## Add your files
+## 🏗️ Architecture
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+RAVEN follows a microservices-based orchestration architecture:
 
 ```
-cd existing_repo
-git remote add origin https://git.garage.epam.com/raven/raven-engine.git
-git branch -M main
-git push -uf origin main
+┌─────────────────────────────────────────────────────────────────┐
+│                    RAVEN Security Platform                      │
+├─────────────────────────────────────────────────────────────────┤
+│                Application Logic Orchestrator                   │
+│                        (Purple Box)                            │
+│  ┌─────────────────┬─────────────────┬─────────────────────────┐ │
+│  │  Code Analysis  │  Web Analysis   │    System Analysis      │ │
+│  │  Orchestrator   │  Orchestrator   │    Orchestrator         │ │
+│  │   (Green Box)   │  (Orange Box)   │     (Blue Box)          │ │
+│  │  *Coming Soon*  │  *Coming Soon*  │    ✅ Implemented       │ │
+│  └─────────────────┴─────────────────┴─────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-## Integrate with your tools
+## 🚀 Quick Start
 
-- [ ] [Set up project integrations](https://git.garage.epam.com/raven/raven-engine/-/settings/integrations)
+### Installation
 
-## Collaborate with your team
+```bash
+# Clone the repository
+git clone <repository-url>
+cd raven
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Automatically merge when pipeline succeeds](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+# Install dependencies (using uv - recommended)
+pip install uv
+uv sync
 
-## Test and Deploy
+# Or with pip
+pip install -r requirements.txt
+```
 
-Use the built-in continuous integration in GitLab.
+### Basic Usage
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing(SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+```bash
+# Quick system analysis
+python main.py analyze 192.168.1.1 --type system
 
-***
+# Comprehensive analysis (all available types)
+python main.py analyze example.com --type comprehensive
 
-# Editing this README
+# List available workflow templates
+python main.py templates
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thank you to [makeareadme.com](https://www.makeareadme.com/) for this template.
+# Schedule recurring security scan
+python main.py schedule --template vulnerability_assessment --target example.com --frequency daily
+```
 
-## Suggestions for a good README
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+### Programmatic Usage
 
-## Name
-Choose a self-explaining name for your project.
+```python
+from orchestrator import (
+    ApplicationLogicOrchestrator,
+    AnalysisType,
+    quick_analysis,
+    comprehensive_analysis
+)
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+# Quick analysis
+result = await quick_analysis("example.com", AnalysisType.SYSTEM_ANALYSIS)
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+# Comprehensive orchestrated workflow
+orchestrator = ApplicationLogicOrchestrator()
+workflow = await orchestrator.create_workflow(
+    target="example.com",
+    analysis_types=[AnalysisType.SYSTEM_ANALYSIS]
+)
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+# Execute and get results
+completed = await orchestrator.execute_workflow(workflow.id)
+print(f"Workflow completed with {len(completed.aggregated_result.findings)} findings")
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+## 📁 Project Structure
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+```
+raven/
+├── main.py                           # 🎯 Main entry point
+├── requirements.txt                  # 📦 Dependencies
+├── README.md                        # 📚 This documentation
+├── RESTRUCTURING_SUMMARY.md         # 📋 Recent changes summary
+│
+├── orchestrator/                    # 🎼 Application Logic Orchestrator
+│   ├── __init__.py                 # 📦 Package exports
+│   ├── main_orchestrator.py        # 🎭 Core orchestration logic
+│   ├── analysis_coordinator.py     # 🔄 Analysis coordination
+│   ├── result_aggregator.py       # 📊 Result aggregation
+│   ├── workflow_manager.py        # ⏰ Workflow management
+│   ├── cli.py                      # 💻 Command-line interface
+│   ├── examples.py                 # 📝 Usage examples
+│   ├── README.md                   # 📚 Detailed documentation
+│   │
+│   └── vulnerability_scanner/      # 🔍 System Analysis Component
+│       ├── app.py                  # 🏠 Main scanner application
+│       ├── cli.py                  # 💻 Scanner CLI
+│       ├── examples.py             # 📝 Scanner examples
+│       ├── requirements.txt        # 📦 Scanner dependencies
+│       ├── setup.py               # ⚙️ Scanner setup
+│       ├── config/                # ⚙️ Configuration
+│       ├── core/                  # 🏗️ Core scanning logic
+│       ├── models/                # 📊 Data models
+│       └── utils/                 # 🔧 Utilities
+│
+└── exports/                        # 📁 Analysis results
+```
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+## 🧩 Core Components
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+### 🎼 Application Logic Orchestrator
+> **Primary Module** - Coordinates all security analysis activities
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+- **Purpose**: Central coordination layer for all analysis types
+- **Features**: Workflow management, result aggregation, scheduling
+- **Integration**: Seamlessly integrates System Analysis with placeholders for Code/Web Analysis
+- **Status**: ✅ **Fully Implemented** with Pydantic v2 models
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+### 🔍 System Analysis (Vulnerability Scanner)
+> **Fully Operational** - Network and system vulnerability scanning
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+- **Capabilities**: Network scanning, vulnerability detection, CVE enrichment
+- **Technology**: Nmap integration, NIST NVD lookup, CVSS scoring
+- **Outputs**: Port scans, vulnerability findings, risk assessments
+- **Status**: ✅ **Production Ready**
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+### 💻 Code Analysis *(Integration Ready)*
+> **Placeholder** - Static code analysis and security scanning
 
-## License
-For open source projects, say how it is licensed.
+- **Purpose**: Source code security analysis, quality assessment
+- **Planned Features**: Static analysis, dependency scanning, security rule validation
+- **Integration Point**: `orchestrator/main_orchestrator.py:_execute_code_analysis()`
+- **Status**: 🔄 **Awaiting Implementation by Code Analysis Team**
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+### 🌐 Web Analysis *(Integration Ready)*
+> **Placeholder** - Web application security testing
+
+- **Purpose**: Web application vulnerability assessment
+- **Planned Features**: OWASP scanning, SSL analysis, security headers validation
+- **Integration Point**: `orchestrator/main_orchestrator.py:_execute_web_analysis()`
+- **Status**: 🔄 **Awaiting Implementation by Web Analysis Team**
+
+## 🔥 Key Features
+
+### ✅ **Production Ready**
+- **Async Architecture**: Full asynchronous execution with comprehensive error handling
+- **Pydantic v2 Models**: Runtime validation and automatic serialization
+- **Workflow Management**: Template system, scheduling, and lifecycle management
+- **Result Aggregation**: Unified reporting across all analysis types
+- **CLI & API**: Both command-line and programmatic interfaces
+
+### ✅ **Enterprise Features**
+- **Scheduling**: Automated recurring scans with cron-like expressions
+- **Priority Queuing**: Priority-based workflow execution
+- **Performance Monitoring**: Execution metrics and performance analytics
+- **Error Recovery**: Retry logic and graceful degradation
+- **Export Formats**: JSON, HTML, CSV, and SARIF export support
+
+### ✅ **Developer Friendly**
+- **Type Safety**: Comprehensive type hints and runtime validation
+- **Modular Design**: Clean separation of concerns and easy testing
+- **Extensive Documentation**: Comprehensive guides and examples
+- **Integration Ready**: Clear interfaces for additional orchestrators
+
+## 🎯 Analysis Types
+
+| Analysis Type | Status | Description | Integration |
+|---------------|--------|-------------|-------------|
+| **System Analysis** | ✅ **Active** | Network scanning, vulnerability detection | Fully integrated |
+| **Code Analysis** | 🔄 **Ready** | Static code analysis, security scanning | Awaiting implementation |
+| **Web Analysis** | 🔄 **Ready** | Web application security testing | Awaiting implementation |
+| **Comprehensive** | ✅ **Active** | All available analysis types combined | Orchestrator manages |
+
+## 📊 Workflow Templates
+
+RAVEN includes built-in workflow templates:
+
+| Template | Description | Analysis Types | Duration |
+|----------|-------------|----------------|----------|
+| **Quick Assessment** | Fast threat identification | System | ~5 minutes |
+| **Vulnerability Assessment** | Standard vulnerability scan | System + Web* | ~15 minutes |
+| **Comprehensive Audit** | Full security assessment | All types | ~30 minutes |
+| **Compliance Scan** | Regulatory compliance check | All types | ~45 minutes |
+
+*\*Web Analysis pending integration*
+
+## 🚀 Usage Examples
+
+### Command Line Interface
+
+```bash
+# System analysis with export
+python main.py analyze scanme.nmap.org --type system --export json
+
+# Create workflow from template
+python main.py workflow create --template quick_assessment --target 192.168.1.1
+
+# Schedule daily security scan
+python main.py schedule --template vulnerability_assessment \
+  --target production.example.com --frequency daily
+
+# Check workflow status
+python main.py status --workflow-id <workflow-id>
+
+# List recent executions
+python main.py history --limit 10
+```
+
+### Python API
+
+```python
+# Import orchestrator components
+from orchestrator import (
+    ApplicationLogicOrchestrator,
+    WorkflowManager,
+    ResultAggregator,
+    AnalysisType,
+    WorkflowPriority
+)
+
+# Quick convenience functions
+from orchestrator import quick_analysis, comprehensive_analysis
+
+# Simple analysis
+result = await quick_analysis("example.com", AnalysisType.SYSTEM_ANALYSIS)
+
+# Advanced workflow management
+orchestrator = ApplicationLogicOrchestrator()
+workflow_manager = WorkflowManager()
+
+# Create comprehensive workflow
+workflow = await orchestrator.create_workflow(
+    target="secure.example.com",
+    analysis_types=[AnalysisType.SYSTEM_ANALYSIS],  # More types when available
+    workflow_name="Security Assessment",
+    priority=WorkflowPriority.HIGH
+)
+
+# Execute and monitor
+execution = await orchestrator.execute_workflow(workflow.id)
+print(f"Found {len(execution.aggregated_result.findings)} security findings")
+
+# Create scheduled workflow
+scheduled = workflow_manager.schedule_workflow(
+    template_id="vulnerability_assessment",
+    target="api.example.com",
+    schedule_expression="daily",
+    parameters={'scan_type': 'comprehensive'}
+)
+```
+
+### Result Processing
+
+```python
+from orchestrator import ResultAggregator, RiskLevel
+
+aggregator = ResultAggregator()
+
+# Process workflow results
+report = await aggregator.aggregate_workflow_results(completed_workflow)
+
+# Filter critical findings
+critical_findings = [
+    finding for finding in report.findings 
+    if finding.severity == RiskLevel.CRITICAL
+]
+
+# Export in multiple formats
+json_report = aggregator.export_report(report.id, "json")
+html_report = aggregator.export_report(report.id, "html")
+sarif_report = aggregator.export_report(report.id, "sarif")
+```
+
+## 🔧 Configuration
+
+### Environment Setup
+
+```bash
+# Set up Python environment (recommended: Python 3.11+)
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+
+# Install with uv (faster)
+pip install uv
+uv sync
+
+# Or with pip
+pip install -r requirements.txt
+```
+
+### Dependencies
+
+**Core Dependencies:**
+- `pydantic>=2.0` - Data validation and serialization
+- `aiofiles` - Async file operations
+- `click` - Command-line interface
+- `rich` - Rich text and progress bars
+
+**System Analysis Dependencies:**
+- `python-nmap` - Network scanning
+- `requests` - HTTP client for API calls
+- `beautifulsoup4` - HTML parsing
+
+### Custom Configuration
+
+```python
+# Custom orchestrator settings
+from orchestrator import ApplicationLogicOrchestrator
+
+orchestrator = ApplicationLogicOrchestrator(
+    max_concurrent_workflows=5,
+    default_timeout_seconds=3600,
+    enable_scheduler=True,
+    result_retention_days=30
+)
+```
+
+## 🔌 Integration Guide
+
+### For Code Analysis Team
+
+Replace the placeholder in `orchestrator/main_orchestrator.py`:
+
+```python
+# Current placeholder
+self.code_analyzer = None  # Will be replaced with CodeAnalysisOrchestrator
+
+# Target integration
+self.code_analyzer = CodeAnalysisOrchestrator(settings)
+
+# Implement the analysis method
+async def _execute_code_analysis(self, task: AnalysisTask) -> Dict[str, Any]:
+    return await self.code_analyzer.analyze_code(
+        target=task.target,
+        parameters=task.parameters
+    )
+```
+
+### For Web Analysis Team
+
+Replace the placeholder in `orchestrator/main_orchestrator.py`:
+
+```python
+# Current placeholder  
+self.web_analyzer = None  # Will be replaced with WebAnalysisOrchestrator
+
+# Target integration
+self.web_analyzer = WebAnalysisOrchestrator(settings)
+
+# Implement the analysis method
+async def _execute_web_analysis(self, task: AnalysisTask) -> Dict[str, Any]:
+    return await self.web_analyzer.analyze_web(
+        target=task.target, 
+        parameters=task.parameters
+    )
+```
+
+### Expected Interface
+
+Analysis orchestrators should implement:
+
+```python
+class AnalysisOrchestrator:
+    async def analyze(self, target: str, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Execute analysis and return standardized results.
+        
+        Returns:
+        {
+            'findings': List[VulnerabilityFinding],
+            'metadata': Dict[str, Any],
+            'execution_time': float,
+            'status': 'completed' | 'failed' | 'partial'
+        }
+        """
+        pass
+```
+
+## 📈 Monitoring & Observability
+
+### Performance Metrics
+
+```python
+from orchestrator import WorkflowManager
+
+workflow_manager = WorkflowManager()
+metrics = workflow_manager.get_performance_metrics()
+
+print(f"Success Rate: {metrics['success_rate']:.1f}%")
+print(f"Average Duration: {metrics['average_duration_seconds']:.1f}s")
+print(f"Total Executions: {metrics['total_executions']}")
+```
+
+### Execution Monitoring
+
+```bash
+# Real-time workflow monitoring
+python main.py monitor --follow
+
+# Performance dashboard
+python main.py dashboard
+
+# Export metrics
+python main.py metrics --export csv --timeframe 30d
+```
+
+## 🛠️ Development
+
+### Running Tests
+
+```bash
+# Run all tests
+python -m pytest
+
+# Run with coverage
+python -m pytest --cov=orchestrator
+
+# Run specific test categories
+python -m pytest tests/test_orchestrator.py
+python -m pytest tests/test_vulnerability_scanner.py
+```
+
+### Code Quality
+
+```bash
+# Format code
+black orchestrator/
+isort orchestrator/
+
+# Type checking
+mypy orchestrator/
+
+# Linting
+pylint orchestrator/
+```
+
+### Contributing
+
+1. **Fork the repository**
+2. **Create feature branch**: `git checkout -b feature/amazing-feature`
+3. **Make changes** and add tests
+4. **Run quality checks**: `make lint test`
+5. **Commit changes**: `git commit -m 'Add amazing feature'`
+6. **Push to branch**: `git push origin feature/amazing-feature`
+7. **Create Pull Request**
+
+## 📚 Documentation
+
+- **[Orchestrator Guide](orchestrator/README.md)** - Detailed orchestrator documentation
+- **[Vulnerability Scanner Guide](orchestrator/vulnerability_scanner/README.md)** - Scanner-specific documentation
+- **[API Reference](docs/api.md)** - Complete API documentation *(Coming Soon)*
+- **[Examples](orchestrator/examples.py)** - Comprehensive usage examples
+
+## 🔍 Recent Changes
+
+See **[RESTRUCTURING_SUMMARY.md](RESTRUCTURING_SUMMARY.md)** for details on recent architectural changes:
+
+- ✅ **Moved vulnerability scanner inside orchestrator**
+- ✅ **Made orchestrator the main module**
+- ✅ **Replaced all dataclasses with Pydantic v2**
+- ✅ **Enhanced type safety and validation**
+- ✅ **Unified CLI interface**
+
+## 🆘 Support & Troubleshooting
+
+### Common Issues
+
+**Import Errors:**
+```bash
+# Ensure proper Python path
+export PYTHONPATH="${PYTHONPATH}:$(pwd)"
+python main.py --help
+```
+
+**Missing Dependencies:**
+```bash
+# Reinstall dependencies
+uv sync --reinstall
+# Or with pip
+pip install -r requirements.txt --force-reinstall
+```
+
+**Nmap Permission Issues:**
+```bash
+# On Linux/macOS, may need sudo for some scans
+sudo python main.py analyze 192.168.1.1 --type system
+```
+
+### Debug Mode
+
+```bash
+# Enable verbose logging
+python main.py --verbose analyze target.com --type system
+
+# Python debug mode
+python -v main.py analyze target.com --type system
+```
+
+### Getting Help
+
+```bash
+# General help
+python main.py --help
+
+# Command-specific help
+python main.py analyze --help
+python main.py workflow --help
+python main.py schedule --help
+```
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## 🙏 Acknowledgments
+
+- **NIST National Vulnerability Database** - CVE data and scoring
+- **Nmap Project** - Network scanning capabilities
+- **OWASP** - Web security guidance and standards
+- **Pydantic** - Data validation and serialization
+
+---
+
+## 🎯 Status Summary
+
+| Component | Status | Description |
+|-----------|--------|-------------|
+| **Application Logic Orchestrator** | ✅ **Production Ready** | Core coordination and workflow management |
+| **System Analysis** | ✅ **Production Ready** | Network scanning and vulnerability detection |
+| **Result Aggregation** | ✅ **Production Ready** | Unified reporting and correlation |
+| **Workflow Management** | ✅ **Production Ready** | Scheduling and lifecycle management |
+| **CLI Interface** | ✅ **Production Ready** | Command-line interface |
+| **API Interface** | ✅ **Production Ready** | Programmatic interface |
+| **Code Analysis Integration** | 🔄 **Ready for Integration** | Awaiting Code Analysis orchestrator |
+| **Web Analysis Integration** | 🔄 **Ready for Integration** | Awaiting Web Analysis orchestrator |
+
+**RAVEN Security Platform is ready for production use with System Analysis, and prepared for seamless integration of Code and Web Analysis components.**
