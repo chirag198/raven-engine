@@ -1,0 +1,85 @@
+# YAML Schema for Agent Prompts
+# This schema defines the structure for all agent prompt configuration files
+
+$schema: "http://json-schema.org/draft-07/schema#"
+title: Agent Prompt Configuration
+description: Schema for defining agent prompts with system instructions, user prompts, and tool whitelists
+type: object
+
+properties:
+  name:
+    type: string
+    description: |
+      The name of the agent that uses this prompt configuration.
+      This identifies which agent this prompt is associated with.
+    minLength: 1
+
+  system_prompt:
+    type: string
+    description: |
+      System-level instructions that define the agent's role, capabilities, and behavior.
+      This is a mandatory field that provides the foundational context for the agent.
+    minLength: 1
+
+  user_prompt:
+    type: string
+    description: |
+      Optional user-facing prompt template. This can be used for providing initial context
+      or instructions to the agent. Supports Jinja2 template syntax for variable substitution
+      using {{ variable_name }} notation.
+    minLength: 1
+
+  whitelisted_tools:
+    type: array
+    description: |
+      Optional list of tool names that the agent is explicitly allowed to use.
+      Tools provide specific capabilities like file operations, code analysis, etc.
+      If not specified, the agent may have access to default tools based on its configuration.
+    items:
+      type: string
+      minLength: 1
+    uniqueItems: true
+
+  whitelisted_mcp_servers:
+    type: array
+    description: |
+      Optional list of Model Context Protocol (MCP) server names that the agent can interact with.
+      MCP servers provide external integrations and extended capabilities.
+      If not specified, no MCP servers are accessible to the agent.
+    items:
+      type: string
+      minLength: 1
+    uniqueItems: true
+
+required:
+  - name
+  - system_prompt
+
+additionalProperties: false
+
+examples:
+  - name: code_analyzer
+    system_prompt: |
+      You are an expert code analyzer specializing in .NET applications.
+      Analyze the provided code and extract meaningful insights.
+    user_prompt:
+      - |
+        Please analyze the following code:
+
+        File: {{ file_path }}
+        Content: {{ file_content }}
+    whitelisted_tools:
+      - read_file
+      - write_file
+      - analyze_code
+    whitelisted_mcp_servers:
+      - code_analysis_server
+      - dependency_resolver_server
+
+  - name: code_modernizer
+    system_prompt: |
+      You are a code modernization specialist.
+      Transform legacy code patterns into modern, maintainable solutions.
+    whitelisted_tools:
+      - read_microservices_design
+      - save_microservices_design
