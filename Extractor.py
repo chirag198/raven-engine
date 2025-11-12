@@ -1,0 +1,44 @@
+import os
+
+def write_directory_contents(root_dir):
+    output_file = os.path.join(root_dir, "curr_dir.txt")
+
+    with open(output_file, "w", encoding="utf-8") as out:
+        out.write("=== File Contents ===\n\n")
+
+        # Step 1: Write all files and their content
+        for folder, _, files in os.walk(root_dir):
+            for file in files:
+                if file == "curr_dir.txt":
+                    continue  # Skip the output file itself
+                file_path = os.path.join(folder, file)
+                rel_path = os.path.relpath(file_path, root_dir)
+                out.write(f'{rel_path}="')
+
+                try:
+                    with open(file_path, "r", encoding="utf-8") as f:
+                        content = f.read()
+                except Exception as e:
+                    content = f"[Error reading file: {e}]"
+
+                # Escape any double quotes to keep formatting clean
+                content = content.replace('"', '\\"')
+                out.write(content + '"\n\n')
+
+        # Step 2: Write directory tree structure
+        out.write("\n=== Directory Tree ===\n\n")
+
+        for folder, subdirs, files in os.walk(root_dir):
+            level = folder.replace(root_dir, '').count(os.sep)
+            indent = ' ' * 4 * level
+            out.write(f"{indent}{os.path.basename(folder) or root_dir}\n")
+            sub_indent = ' ' * 4 * (level + 1)
+            for file in files:
+                if file != "curr_dir.txt":
+                    out.write(f"{sub_indent}{file}\n")
+
+    print(f"✅ Directory summary saved to: {output_file}")
+
+# Run the function on current directory
+if __name__ == "__main__":
+    write_directory_contents(os.getcwd())

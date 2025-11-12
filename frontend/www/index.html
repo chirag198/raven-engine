@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BlackFlag Security Scanner</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Scanner</h1>
+        </header>
+
+        <div class="scan-panel">
+            <h2>Target Configuration</h2>
+            
+            <div class="form-group">
+                <label for="target">Target:</label>
+                <input type="text" id="target" value="target-machine" placeholder="hostname or IP">
+            </div>
+
+            <div class="form-group">
+                <label for="scanType">Scan Type:</label>
+                <select id="scanType">
+                    <option value="quick">Quick Scan (Fast)</option>
+                    <option value="full">Full Scan (All Ports)</option>
+                    <option value="vuln">Vulnerability Scan</option>
+                </select>
+            </div>
+
+            <button id="scanBtn" onclick="startScan()">🔍 Start Scan</button>
+            <button id="statusBtn" onclick="checkStatus()">📊 Check Backend Status</button>
+        </div>
+
+        <div class="results-panel">
+            <h2>Scan Results</h2>
+            <div id="loading" class="loading hidden">
+                <div class="spinner"></div>
+                <p>Scanning target... This may take a few minutes.</p>
+            </div>
+            <pre id="results">No scan results yet. Click "Start Scan" to begin.</pre>
+        </div>
+
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
