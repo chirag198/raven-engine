@@ -18,9 +18,9 @@ from src.mitigator.tools.core.registry import tool
 def run_pytest() -> str:
     """Run pytest on the tests folder and return execution results."""
     try:
-        output_path = Path(ToolContext.get_required("output_path"))
-        input_path = Path(ToolContext.get_required("input_path"))
+        output_path = Path(ToolContext.get_required("output_path")).resolve()
         tests_path = output_path / "tests"
+        repo_root = output_path.parent
 
         if not tests_path.exists():
             return json.dumps(
@@ -33,25 +33,25 @@ def run_pytest() -> str:
                 }
             )
 
-        # Use shutil.which to find pytest executable safely
-        pytest_path = shutil.which("pytest")
-        if not pytest_path:
+        # Use shutil.which to find uv executable safely
+        uv_path = shutil.which("uv")
+        if not uv_path:
             return json.dumps(
                 {
                     "status": "error",
-                    "message": "pytest not found in PATH",
+                    "message": "uv not found in PATH",
                     "exit_code": None,
                     "stdout": None,
                     "stderr": None,
                 }
             )
 
-        # Validate pytest executable path for security
-        if not os.path.isfile(pytest_path) or not os.access(pytest_path, os.X_OK):
+        # Validate uv executable path for security
+        if not os.path.isfile(uv_path) or not os.access(uv_path, os.X_OK):
             return json.dumps(
                 {
                     "status": "error",
-                    "message": "Invalid pytest executable",
+                    "message": "Invalid uv executable",
                     "exit_code": None,
                     "stdout": None,
                     "stderr": None,
@@ -61,10 +61,10 @@ def run_pytest() -> str:
         # Run pytest on the tests folder
         # nosec B603: subprocess call with validated arguments
         result = subprocess.run(  # noqa: S603
-            [pytest_path, str(tests_path), "-v", "--tb=short"],
+            [uv_path, "run", "pytest", str(tests_path), "-v", "--tb=short"],
             capture_output=True,
             text=True,
-            cwd=str(input_path),
+            cwd=str(repo_root),
             timeout=300,  # 5 minutes timeout
         )
 
