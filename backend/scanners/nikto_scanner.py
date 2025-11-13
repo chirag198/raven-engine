@@ -11,7 +11,7 @@ def run_nikto_scan(target: str) -> dict:
     
     try:
         result = subprocess.run(
-            ["nikto", "-h", target, "-Format", "txt", "-Tuning", "x"],
+            ["nikto", "-h", target],
             capture_output=True,
             text=True,
             timeout=300
@@ -47,6 +47,8 @@ def parse_nikto_output(output: str) -> list:
     """
     Parse Nikto output to extract vulnerabilities
     """
+    print("RAW OUTPUT FROM NIKTO:\n", output)
+
     vulns = []
     
     for line in output.split('\n'):
