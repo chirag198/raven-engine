@@ -50,7 +50,7 @@ def parse_dirb_output(output: str, target: str) -> list:
     """
     Parse dirb output for interesting findings
     """
-    vulns = []
+    vulns = []  # ← Make sure this is 'vulns'
     interesting_paths = []
     
     for line in output.split('\n'):
@@ -64,10 +64,10 @@ def parse_dirb_output(output: str, target: str) -> list:
     if interesting_paths:
         vulns.append({
             "title": "Sensitive Directories/Files Discovered",
-            "severity": "medium",
+            "severity": "medium", 
             "description": f"Found {len(interesting_paths)} interesting paths: {', '.join(interesting_paths[:5])}",
             "location": target,
             "recommendation": "Restrict access to sensitive directories"
         })
     
-    return vulnss
+    return vulns  # ← Fixed: was 'vulnss'

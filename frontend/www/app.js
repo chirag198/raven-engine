@@ -123,25 +123,46 @@ async function runScan(scannerType) {
         appendToConsole(scannerType, `[INFO] Endpoint: ${API_BASE}${config.endpoint}`, 'info');
         appendToConsole(scannerType, '[INFO] Sending request to backend...\n', 'info');
         
+        // Add timeout to fetch request
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 120000); // 2 minute timeout
+        
         const response = await fetch(`${API_BASE}${config.endpoint}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify(payload)
+            body: JSON.stringify(payload),
+            signal: controller.signal
         });
         
+        clearTimeout(timeoutId);
+        
+        appendToConsole(scannerType, `[DEBUG] Response status: ${response.status}`, 'info');
+        
         if (!response.ok) {
-            const errorData = await response.json().catch(() => null);
-            throw new Error(errorData?.detail || `HTTP ${response.status}: ${response.statusText}`);
+            const errorText = await response.text();
+            let errorMessage;
+            try {
+                const errorData = JSON.parse(errorText);
+                errorMessage = errorData.detail || errorText;
+            } catch {
+                errorMessage = errorText || `HTTP ${response.status}: ${response.statusText}`;
+            }
+            throw new Error(errorMessage);
         }
         
         const data = await response.json();
+        appendToConsole(scannerType, '[DEBUG] Received response data', 'info');
         displayScanResults(scannerType, data);
         
     } catch (error) {
-        appendToConsole(scannerType, `\n[ERROR] Scan failed: ${error.message}`, 'error');
-        appendToConsole(scannerType, '[ERROR] Please check target accessibility and backend status', 'error');
+        if (error.name === 'AbortError') {
+            appendToConsole(scannerType, '\n[ERROR] Scan timeout - operation took too long', 'error');
+        } else {
+            appendToConsole(scannerType, `\n[ERROR] Scan failed: ${error.message}`, 'error');
+        }
+        appendToConsole(scannerType, '[DEBUG] Check browser network tab for details', 'info');
     } finally {
         progressElement.classList.add('hidden');
     }
