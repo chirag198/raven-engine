@@ -108,6 +108,22 @@
                     <div class="console-output" id="nmap-output">
                         <span class="console-prompt">[READY]</span> Awaiting scan execution...
                     </div>
+                    <div class="table-container hidden" id="nmap-table-container">
+                        <table class="results-table" id="nmap-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="nmap-table-body">
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -121,7 +137,7 @@
                 <div class="input-section">
                     <div class="input-group">
                         <label for="nikto-target">Target URL</label>
-                        <input type="text" id="nikto-target" placeholder="http://target.com" class="input-field">
+                        <input type="text" id="nikto-target" placeholder="http://target:80" class="input-field">
                     </div>
                     <button class="scan-button" onclick="runScan('nikto')">
                         <span class="button-icon">▶</span>
@@ -144,6 +160,22 @@
                     <div class="console-output" id="nikto-output">
                         <span class="console-prompt">[READY]</span> Awaiting scan execution...
                     </div>
+                    <div class="table-container hidden" id="nikto-table-container">
+                        <table class="results-table" id="nikto-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="nikto-table-body">
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -157,7 +189,7 @@
                 <div class="input-section">
                     <div class="input-group">
                         <label for="sqlmap-target">Target URL</label>
-                        <input type="text" id="sqlmap-target" placeholder="http://target.com/page?id=1" class="input-field">
+                        <input type="text" id="sqlmap-target" placeholder="http://target:80/sqli.php?id=1" class="input-field">
                     </div>
                     <div class="input-group">
                         <label for="sqlmap-urls">Test Paths (comma-separated)</label>
@@ -184,6 +216,22 @@
                     <div class="console-output" id="sqlmap-output">
                         <span class="console-prompt">[READY]</span> Awaiting scan execution...
                     </div>
+                    <div class="table-container hidden" id="sqlmap-table-container">
+                        <table class="results-table" id="sqlmap-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sqlmap-table-body">
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -197,7 +245,7 @@
                 <div class="input-section">
                     <div class="input-group">
                         <label for="xss-target">Target URL</label>
-                        <input type="text" id="xss-target" placeholder="http://target.com" class="input-field">
+                        <input type="text" id="xss-target" placeholder="http://target:80" class="input-field">
                     </div>
                     <div class="checkbox-group">
                         <input type="checkbox" id="xss-forms" checked>
@@ -224,6 +272,22 @@
                     <div class="console-output" id="xss-output">
                         <span class="console-prompt">[READY]</span> Awaiting scan execution...
                     </div>
+                    <div class="table-container hidden" id="xss-table-container">
+                        <table class="results-table" id="xss-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="xss-table-body">
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -237,7 +301,7 @@
                 <div class="input-section">
                     <div class="input-group">
                         <label for="directory-target">Target URL</label>
-                        <input type="text" id="directory-target" placeholder="http://target.com" class="input-field">
+                        <input type="text" id="directory-target" placeholder="http://target:80" class="input-field">
                     </div>
                     <div class="input-group">
                         <label for="directory-wordlist">Wordlist</label>
@@ -268,6 +332,22 @@
                     <div class="console-output" id="directory-output">
                         <span class="console-prompt">[READY]</span> Awaiting scan execution...
                     </div>
+                    <div class="table-container hidden" id="directory-table-container">
+                        <table class="results-table" id="directory-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="directory-table-body">
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -281,7 +361,7 @@
                 <div class="input-section">
                     <div class="input-group">
                         <label for="header-target">Target URL</label>
-                        <input type="text" id="header-target" placeholder="http://target.com" class="input-field">
+                        <input type="text" id="header-target" placeholder="http://target:80" class="input-field">
                     </div>
                     <button class="scan-button" onclick="runScan('header')">
                         <span class="button-icon">▶</span>
@@ -304,6 +384,22 @@
                     <div class="console-output" id="header-output">
                         <span class="console-prompt">[READY]</span> Awaiting scan execution...
                     </div>
+                    <div class="table-container hidden" id="header-table-container">
+                        <table class="results-table" id="header-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="header-table-body">
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -317,7 +413,7 @@
                 <div class="input-section">
                     <div class="input-group">
                         <label for="source-target">Target URL</label>
-                        <input type="text" id="source-target" placeholder="http://target.com" class="input-field">
+                        <input type="text" id="source-target" placeholder="http://target:80" class="input-field">
                     </div>
                     <button class="scan-button" onclick="runScan('source')">
                         <span class="button-icon">▶</span>
@@ -340,6 +436,22 @@
                     <div class="console-output" id="source-output">
                         <span class="console-prompt">[READY]</span> Awaiting scan execution...
                     </div>
+                    <div class="table-container hidden" id="source-table-container">
+                        <table class="results-table" id="source-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="source-table-body">
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -353,7 +465,7 @@
                 <div class="input-section">
                     <div class="input-group">
                         <label for="config-target">Target URL</label>
-                        <input type="text" id="config-target" placeholder="http://target.com" class="input-field">
+                        <input type="text" id="config-target" placeholder="http://target:80" class="input-field">
                     </div>
                     <div class="input-group">
                         <label for="config-files">Custom Files (comma-separated, optional)</label>
@@ -380,9 +492,26 @@
                     <div class="console-output" id="config-output">
                         <span class="console-prompt">[READY]</span> Awaiting scan execution...
                     </div>
+                    <div class="table-container hidden" id="config-table-container">
+                        <table class="results-table" id="config-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="config-table-body">
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </main>
+        <!-- <footer> Made with 🧑‍💻 and patience</footer> -->
     </div>
 
     <script src="app.js"></script>

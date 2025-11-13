@@ -4,7 +4,9 @@ FROM kalilinux/kali-rolling
 RUN echo "deb http://http.kali.org/kali kali-rolling main non-free contrib" > /etc/apt/sources.list && \
     echo "deb http://archive-4.kali.org/kali kali-rolling main non-free contrib" >> /etc/apt/sources.list
 
-# Update and install tools with better error handling
+# ========================================
+# SYSTEM PACKAGES (CHANGES RARELY)
+# ========================================
 RUN apt-get update --fix-missing && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       python3 \
@@ -20,21 +22,25 @@ RUN apt-get update --fix-missing && \
       && apt-get clean \
       && rm -rf /var/lib/apt/lists/*
 
-# Create virtual environment and install Python packages
+# ========================================
+# PYTHON ENVIRONMENT (CHANGES RARELY)
+# ========================================
 RUN python3 -m venv /opt/venv && \
-    /opt/venv/bin/pip install --no-cache-dir --upgrade pip && \
-    /opt/venv/bin/pip install --no-cache-dir \
-      fastapi==0.104.1 \
-      uvicorn==0.24.0 \
-      requests==2.31.0 \
-      beautifulsoup4==4.12.2
+    /opt/venv/bin/pip install --no-cache-dir --upgrade pip
+
+# Copy requirements first (for better caching)
+COPY requirements.txt /tmp/requirements.txt
+RUN /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
 
 # Add venv to PATH
 ENV PATH="/opt/venv/bin:${PATH}"
 
+# ========================================
+# APPLICATION SETUP (CHANGES OFTEN)
+# ========================================
 WORKDIR /app
 
-# Copy application files
+# Copy application files (this layer will rebuild when code changes)
 COPY app.py scanner.py ./
 COPY scanners/ ./scanners/
 
