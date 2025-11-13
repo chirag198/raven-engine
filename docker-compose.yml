@@ -1,66 +1,17 @@
-# # Use your existing blackflag network
-# networks:
-#   blackflag:
-#     external: true  # ⭐ This tells Docker to use the existing network
+# ========================================
+# PRODUCTION DOCKER COMPOSE
+# Optimized for deployment
+# ========================================
 
-# services:
-
-#   # ========================================
-#   # TARGET MACHINE (Victim)
-#   # ========================================
-#   target:
-#     build: ./target
-#     container_name: target  # ⭐ Your custom name
-#     networks:
-#       - blackflag
-#     ports:
-#       - "8080:80"      # Web server
-#       - "2222:22"      # SSH
-#       - "3306:3306"    # MySQL
-#       - "2121:21"      # FTP
-#     restart: unless-stopped
-
-#   # ========================================
-#   # FRONTEND (Entry Point)
-#   # ========================================
-#   frontendv2:
-#     build: ./frontend
-#     container_name: frontendv2  # ⭐ Your custom name
-#     networks:
-#       - blackflag
-#     ports:
-#       - "3000:80"      # ⭐ ONLY PORT EXPOSED TO HOST
-#     restart: unless-stopped
-#     depends_on:
-#       - backendv2
-
-#   # ========================================
-#   # BACKEND (Kali Linux - Isolated Scanner)
-#   # ⚠️ NO PORTS EXPOSED TO HOST!
-#   # ========================================
-#   backendv2:
-#     build: ./backend
-#     container_name: backendv2  # ⭐ Your custom name
-#     networks:
-#       - blackflag
-#     # ⭐ NO 'ports:' section - completely isolated!
-#     restart: unless-stopped
-#     depends_on:
-#       - target
-#     cap_add:
-#       - NET_ADMIN
-#       - NET_RAW
-
-
-
-# Use your existing blackflag network
 networks:
   blackflag:
     external: true
 
 services:
   target:
-    build: ./target
+    build: 
+      context: ./target
+      dockerfile: Dockerfile
     container_name: target
     networks:
       - blackflag
@@ -68,8 +19,27 @@ services:
       - "8080:80"
     restart: unless-stopped
 
+  backendv2:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: backendv2
+    networks:
+      - blackflag
+    # Remove port exposure for production
+    # ports:
+    #   - "8000:8000"
+    restart: unless-stopped
+    depends_on:
+      - target
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+
   frontendv2:
-    build: ./frontend
+    build: 
+      context: ./frontend
+      dockerfile: Dockerfile
     container_name: frontendv2
     networks:
       - blackflag
@@ -78,18 +48,3 @@ services:
     restart: unless-stopped
     depends_on:
       - backendv2
-
-  backendv2:
-    build: ./backend
-    container_name: backendv2
-    networks:
-      - blackflag
-    # Temporarily expose port for debugging
-    ports:
-      - "8000:8000"  # Add this temporarily to test direct backend access
-    restart: unless-stopped
-    depends_on:
-      - target
-    cap_add:
-      - NET_ADMIN
-      - NET_RAW

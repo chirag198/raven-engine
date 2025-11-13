@@ -1,12 +1,12 @@
 FROM nginx:alpine
 
-# Remove default nginx config
-RUN rm /etc/nginx/conf.d/default.conf
-
-# Copy custom nginx configuration
+# Copy configuration first (changes less often)
 COPY nginx.conf /etc/nginx/conf.d/
 
-# Copy web files
+# Remove default nginx config
+RUN rm -f /etc/nginx/conf.d/default.conf
+
+# Copy web files last (changes most often)
 COPY www/ /usr/share/nginx/html/
 
 EXPOSE 80

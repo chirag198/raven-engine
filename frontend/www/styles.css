@@ -675,3 +675,298 @@ html {
     background: rgba(0, 217, 255, 0.3);
     color: var(--text-primary);
 }
+
+
+/* ========================================
+   TABLE STYLES (ADD TO EXISTING CSS)
+   ======================================== */
+
+.table-container {
+    margin-top: var(--spacing-md);
+    background: var(--bg-primary);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+}
+
+.table-container.hidden {
+    display: none;
+}
+
+.results-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.875rem;
+    background: var(--bg-primary);
+}
+
+.results-table thead {
+    background: var(--bg-secondary);
+    border-bottom: 2px solid var(--border-color);
+}
+
+.results-table th {
+    padding: var(--spacing-sm) var(--spacing-xs);
+    text-align: left;
+    color: var(--accent-primary);
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-size: 0.8rem;
+    border-right: 1px solid var(--border-color);
+}
+
+.results-table th:last-child {
+    border-right: none;
+}
+
+.results-table tbody tr {
+    border-bottom: 1px solid var(--border-color);
+    transition: background-color var(--transition-fast);
+}
+
+.results-table tbody tr:hover {
+    background: var(--bg-secondary);
+}
+
+.results-table tbody tr:nth-child(even) {
+    background: rgba(30, 39, 64, 0.3);
+}
+
+.results-table tbody tr:nth-child(even):hover {
+    background: var(--bg-secondary);
+}
+
+.results-table td {
+    padding: var(--spacing-sm) var(--spacing-xs);
+    color: var(--text-primary);
+    border-right: 1px solid var(--border-color);
+    word-wrap: break-word;
+    max-width: 200px;
+}
+
+.results-table td:last-child {
+    border-right: none;
+}
+
+.results-table td:first-child {
+    text-align: center;
+    font-weight: bold;
+    color: var(--accent-secondary);
+    width: 50px;
+}
+
+/* Severity badges */
+.severity-badge {
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.75rem;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: inline-block;
+    min-width: 70px;
+    text-align: center;
+}
+
+.severity-critical {
+    background: linear-gradient(135deg, #ff4757, #ff3742);
+    color: white;
+    box-shadow: 0 2px 8px rgba(255, 71, 87, 0.3);
+}
+
+.severity-high {
+    background: linear-gradient(135deg, #ff6b35, #f7931e);
+    color: white;
+    box-shadow: 0 2px 8px rgba(255, 107, 53, 0.3);
+}
+
+.severity-medium {
+    background: linear-gradient(135deg, #ffaa00, #ff9500);
+    color: white;
+    box-shadow: 0 2px 8px rgba(255, 170, 0, 0.3);
+}
+
+.severity-low {
+    background: linear-gradient(135deg, #26de81, #20bf6b);
+    color: white;
+    box-shadow: 0 2px 8px rgba(38, 222, 129, 0.3);
+}
+
+.severity-info {
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+    color: white;
+    box-shadow: 0 2px 8px rgba(0, 217, 255, 0.3);
+}
+
+/* Vulnerability title styling */
+.vuln-title {
+    font-weight: bold;
+    color: var(--accent-primary);
+    margin-bottom: 0.25rem;
+}
+
+.vuln-location {
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-style: italic;
+}
+
+.vuln-description {
+    color: var(--text-primary);
+    line-height: 1.4;
+}
+
+.vuln-recommendation {
+    color: var(--success);
+    line-height: 1.4;
+    font-size: 0.85rem;
+}
+
+/* Summary section */
+.scan-summary {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-md);
+    margin-bottom: var(--spacing-md);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.summary-stats {
+    display: flex;
+    gap: var(--spacing-md);
+}
+
+.stat-item {
+    text-align: center;
+}
+
+.stat-number {
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: var(--accent-primary);
+}
+
+.stat-label {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.scan-timestamp {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+/* No results message */
+.no-results {
+    text-align: center;
+    padding: var(--spacing-xl);
+    color: var(--text-secondary);
+}
+
+.no-results-icon {
+    font-size: 3rem;
+    margin-bottom: var(--spacing-md);
+    color: var(--success);
+}
+
+.no-results h3 {
+    color: var(--success);
+    margin-bottom: var(--spacing-sm);
+}
+
+.no-results p {
+    color: var(--text-secondary);
+    max-width: 400px;
+    margin: 0 auto;
+}
+
+/* Responsive table */
+@media (max-width: 1024px) {
+    .results-table {
+        font-size: 0.8rem;
+    }
+    
+    .results-table th,
+    .results-table td {
+        padding: 0.5rem 0.25rem;
+    }
+    
+    .results-table td {
+        max-width: 150px;
+    }
+}
+
+@media (max-width: 768px) {
+    .results-table {
+        font-size: 0.75rem;
+    }
+    
+    .results-table th:nth-child(n+5),
+    .results-table td:nth-child(n+5) {
+        display: none;
+    }
+    
+    .scan-summary {
+        flex-direction: column;
+        gap: var(--spacing-sm);
+        text-align: center;
+    }
+    
+    .summary-stats {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+}
+
+/* Console output adjustments */
+.console-output {
+    min-height: 150px;
+    max-height: 200px;
+}
+
+.console-output.has-table {
+    min-height: 100px;
+    max-height: 150px;
+}
+
+/* Animation for table appearance */
+@keyframes tableSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.table-container {
+    animation: tableSlideIn 0.5s ease-out;
+}
+
+/* Export button */
+.export-button {
+    padding: 0.4rem 0.8rem;
+    background: var(--accent-primary);
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    margin-left: var(--spacing-xs);
+}
+
+.export-button:hover {
+    background: var(--accent-secondary);
+    transform: translateY(-1px);
+}
