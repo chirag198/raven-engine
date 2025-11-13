@@ -25,7 +25,7 @@ class Logger:
 
         Args:
             log_level: Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
-            log_file: Custom log file name (defaults to 'code_modernizer.log')
+            log_file: Custom log file name (defaults to 'raven_engine.log')
             log_dir: Custom log directory (defaults to 'logs' in project root)
         """
         # Set up log directory and file
@@ -45,7 +45,7 @@ class Logger:
             ist_offset = timedelta(hours=5, minutes=30)
             ist_now = utc_now + ist_offset
             date_str = ist_now.strftime("%Y-%m-%d")
-            log_file = f"code_modernizer_{date_str}.log"
+            log_file = f"raven_engine_{date_str}.log"
 
         cls._log_file_path = log_dir / log_file  # type: ignore
 
