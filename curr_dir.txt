@@ -1,65 +1,103 @@
 === File Contents ===
 
-docker-compose.yml="# Use your existing blackflag network
+docker-compose.yml="# # Use your existing blackflag network
+# networks:
+#   blackflag:
+#     external: true  # ⭐ This tells Docker to use the existing network
+
+# services:
+
+#   # ========================================
+#   # TARGET MACHINE (Victim)
+#   # ========================================
+#   target:
+#     build: ./target
+#     container_name: target  # ⭐ Your custom name
+#     networks:
+#       - blackflag
+#     ports:
+#       - \"8080:80\"      # Web server
+#       - \"2222:22\"      # SSH
+#       - \"3306:3306\"    # MySQL
+#       - \"2121:21\"      # FTP
+#     restart: unless-stopped
+
+#   # ========================================
+#   # FRONTEND (Entry Point)
+#   # ========================================
+#   frontendv2:
+#     build: ./frontend
+#     container_name: frontendv2  # ⭐ Your custom name
+#     networks:
+#       - blackflag
+#     ports:
+#       - \"3000:80\"      # ⭐ ONLY PORT EXPOSED TO HOST
+#     restart: unless-stopped
+#     depends_on:
+#       - backendv2
+
+#   # ========================================
+#   # BACKEND (Kali Linux - Isolated Scanner)
+#   # ⚠️ NO PORTS EXPOSED TO HOST!
+#   # ========================================
+#   backendv2:
+#     build: ./backend
+#     container_name: backendv2  # ⭐ Your custom name
+#     networks:
+#       - blackflag
+#     # ⭐ NO 'ports:' section - completely isolated!
+#     restart: unless-stopped
+#     depends_on:
+#       - target
+#     cap_add:
+#       - NET_ADMIN
+#       - NET_RAW
+
+
+
+# Use your existing blackflag network
 networks:
   blackflag:
-    external: true  # ⭐ This tells Docker to use the existing network
+    external: true
 
 services:
-  # ========================================
-  # TARGET MACHINE (Victim)
-  # ========================================
   target:
     build: ./target
-    container_name: target  # ⭐ Your custom name
+    container_name: target
     networks:
       - blackflag
     ports:
-      - \"8080:80\"      # Web server
-      - \"2222:22\"      # SSH
-      - \"3306:3306\"    # MySQL
-      - \"2121:21\"      # FTP
+      - \"8080:80\"
+      - \"2222:22\" 
+      - \"3306:3306\"
+      - \"2121:21\"
     restart: unless-stopped
 
-  # ========================================
-  # BACKEND (Kali Linux - Isolated Scanner)
-  # ⚠️ NO PORTS EXPOSED TO HOST!
-  # ========================================
-  backendv2:
-    build: ./backend
-    container_name: backendv2  # ⭐ Your custom name
+  frontendv2:
+    build: ./frontend
+    container_name: frontendv2
     networks:
       - blackflag
-    # ⭐ NO 'ports:' section - completely isolated!
+    ports:
+      - \"3000:80\"
+    restart: unless-stopped
+    depends_on:
+      - backendv2
+
+  backendv2:
+    build: ./backend
+    container_name: backendv2
+    networks:
+      - blackflag
+    # Temporarily expose port for debugging
+    ports:
+      - \"8000:8000\"  # Add this temporarily to test direct backend access
     restart: unless-stopped
     depends_on:
       - target
     cap_add:
       - NET_ADMIN
-      - NET_RAW
-
-  # ========================================
-  # FRONTEND (Entry Point)
-  # ========================================
-  frontendv2:
-    build: ./frontend
-    container_name: frontendv2  # ⭐ Your custom name
-    networks:
-      - blackflag
-    ports:
-      - \"3000:80\"      # ⭐ ONLY PORT EXPOSED TO HOST
-    restart: unless-stopped
-    depends_on:
-      - backendv2
-
-
-
-
-
-
-
-
-"
+      - NET_RAW"
 
 Extractor.py="import os
 
@@ -107,6 +145,9 @@ if __name__ == \"__main__\":
     write_directory_contents(os.getcwd())
 "
 
+.git\COMMIT_EDITMSG="fixed the UI
+"
+
 .git\config="[core]
 	repositoryformatversion = 0
 	filemode = false
@@ -114,12 +155,30 @@ if __name__ == \"__main__\":
 	logallrefupdates = true
 	symlinks = false
 	ignorecase = true
+[remote \"origin\"]
+	url = https://github.com/SunilKumarPradhan/ra-one.git
+	fetch = +refs/heads/*:refs/remotes/origin/*
+[branch \"main\"]
+	remote = origin
+	merge = refs/heads/main
+[branch \"webscan\"]
+	vscode-merge-base = origin/main
+	remote = origin
+	merge = refs/heads/webscan
 "
 
 .git\description="Unnamed repository; edit this file 'description' to name the repository.
 "
 
-.git\HEAD="ref: refs/heads/master
+.git\FETCH_HEAD="249dce8665bd1ce881ad6748a7f933a9f3936836		branch 'webscan' of https://github.com/SunilKumarPradhan/ra-one
+"
+
+.git\HEAD="ref: refs/heads/webscan
+"
+
+.git\index="[Error reading file: 'utf-8' codec can't decode byte 0xf9 in position 15: invalid start byte]"
+
+.git\ORIG_HEAD="39622266d4eb8a5465d597b343c53181bf2fbbf3
 "
 
 .git\hooks\applypatch-msg.sample="#!/bin/sh
@@ -1026,11 +1085,192 @@ exit 0
 # *~
 "
 
+.git\logs\HEAD="0000000000000000000000000000000000000000 30080554491b9a8b0e443b521e90a7283ccf54df Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1762937175 +0530	commit (initial): Added all the files
+30080554491b9a8b0e443b521e90a7283ccf54df 30080554491b9a8b0e443b521e90a7283ccf54df Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1762942356 +0530	checkout: moving from main to webscan
+30080554491b9a8b0e443b521e90a7283ccf54df 249dce8665bd1ce881ad6748a7f933a9f3936836 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763011773 +0530	commit: Added Scanners and basic front end
+249dce8665bd1ce881ad6748a7f933a9f3936836 39622266d4eb8a5465d597b343c53181bf2fbbf3 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763013698 +0530	commit: fixed the UI
+"
+
+.git\logs\refs\heads\main="0000000000000000000000000000000000000000 30080554491b9a8b0e443b521e90a7283ccf54df Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1762937175 +0530	commit (initial): Added all the files
+"
+
+.git\logs\refs\heads\webscan="0000000000000000000000000000000000000000 30080554491b9a8b0e443b521e90a7283ccf54df Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1762942356 +0530	branch: Created from HEAD
+30080554491b9a8b0e443b521e90a7283ccf54df 249dce8665bd1ce881ad6748a7f933a9f3936836 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763011773 +0530	commit: Added Scanners and basic front end
+249dce8665bd1ce881ad6748a7f933a9f3936836 39622266d4eb8a5465d597b343c53181bf2fbbf3 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763013698 +0530	commit: fixed the UI
+"
+
+.git\logs\refs\remotes\origin\main="0000000000000000000000000000000000000000 30080554491b9a8b0e443b521e90a7283ccf54df Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1762937182 +0530	update by push
+"
+
+.git\logs\refs\remotes\origin\webscan="0000000000000000000000000000000000000000 249dce8665bd1ce881ad6748a7f933a9f3936836 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763011782 +0530	update by push
+249dce8665bd1ce881ad6748a7f933a9f3936836 39622266d4eb8a5465d597b343c53181bf2fbbf3 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763013708 +0530	update by push
+"
+
+.git\objects\01\44acbcb1e4dcc5df248a71a4b8a516d82b7fab="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
+
+.git\objects\05\9a3ea6a01b14e0cd9128c7416d4193b299a216="[Error reading file: 'utf-8' codec can't decode bytes in position 2-3: invalid continuation byte]"
+
+.git\objects\0b\2aaca868cc1673b4241fe17ef65ce7016450ac="[Error reading file: 'utf-8' codec can't decode byte 0xc5 in position 2: invalid continuation byte]"
+
+.git\objects\0c\364d5f392116dacc564e40faa60cf2f72f9e4b="[Error reading file: 'utf-8' codec can't decode byte 0x88 in position 18: invalid start byte]"
+
+.git\objects\11\d3569eb5b55c6a38aae5b4a561fbcf8261a0dc="[Error reading file: 'utf-8' codec can't decode byte 0x8d in position 25: invalid start byte]"
+
+.git\objects\14\84d64db22908c703d18655ab922ebecff699e0="[Error reading file: 'utf-8' codec can't decode byte 0xbd in position 2: invalid start byte]"
+
+.git\objects\1c\321ceea846c0653344f0f49b24f2172d562b6b="[Error reading file: 'utf-8' codec can't decode byte 0x8f in position 3: invalid start byte]"
+
+.git\objects\1c\99a08efe9e2896a7159449abefeac57ca85c6f="[Error reading file: 'utf-8' codec can't decode byte 0x8d in position 2: invalid start byte]"
+
+.git\objects\1d\971bb0edfa47190b8ec25546330da2f6fa1793="[Error reading file: 'utf-8' codec can't decode byte 0xb2 in position 9: invalid start byte]"
+
+.git\objects\20\cb26bbfbeb452d1bde7af93512f32f99620a6a="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
+
+.git\objects\24\9dce8665bd1ce881ad6748a7f933a9f3936836="[Error reading file: 'utf-8' codec can't decode byte 0xad in position 2: invalid start byte]"
+
+.git\objects\24\da783deee2ebc55c67582b7f0170eadeacbb79="[Error reading file: 'utf-8' codec can't decode byte 0xb0 in position 9: invalid start byte]"
+
+.git\objects\2c\8c76f5c8b5e22754edbe846d1b9e668ad95a71="[Error reading file: 'utf-8' codec can't decode byte 0x90 in position 3: invalid start byte]"
+
+.git\objects\30\080554491b9a8b0e443b521e90a7283ccf54df="[Error reading file: 'utf-8' codec can't decode byte 0xad in position 2: invalid start byte]"
+
+.git\objects\33\4db68e41c8e8d06f230a48fc762abc6f9c1450="[Error reading file: 'utf-8' codec can't decode byte 0x85 in position 2: invalid start byte]"
+
+.git\objects\37\70bcb8d0cea8c0083af7b45b39ce845fcf7533="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 18: invalid continuation byte]"
+
+.git\objects\39\622266d4eb8a5465d597b343c53181bf2fbbf3="[Error reading file: 'utf-8' codec can't decode byte 0xad in position 2: invalid start byte]"
+
+.git\objects\39\f16b3f11902ba2a2378d1d22ddc74f01d8ed4a="[Error reading file: 'utf-8' codec can't decode byte 0x95 in position 2: invalid start byte]"
+
+.git\objects\3d\8da429be3c31798eca60c830cfd613f3722746="[Error reading file: 'utf-8' codec can't decode byte 0xed in position 9: invalid continuation byte]"
+
+.git\objects\40\e75ac891013539a394014b9e2fff7d9005f4ed="[Error reading file: 'utf-8' codec can't decode byte 0xd0 in position 21: invalid continuation byte]"
+
+.git\objects\41\4aead18eda3318259b5fed714bd93092a93d95="[Error reading file: 'utf-8' codec can't decode byte 0xa5 in position 2: invalid start byte]"
+
+.git\objects\43\e7fffacb29449c43fd1a875d727cb5df3d0493="[Error reading file: 'utf-8' codec can't decode byte 0xa5 in position 2: invalid start byte]"
+
+.git\objects\45\f71e19a2b03122df6f4c7a29911dfa2085118e="[Error reading file: 'utf-8' codec can't decode byte 0x88 in position 18: invalid start byte]"
+
+.git\objects\47\fb54e5642978932c10460ae66bb06f1f3b7e51="[Error reading file: 'utf-8' codec can't decode byte 0x95 in position 2: invalid start byte]"
+
+.git\objects\4e\41b3bbb7cbd244cb0fcf2cde100cf1a524ab1c="[Error reading file: 'utf-8' codec can't decode byte 0xb2 in position 9: invalid start byte]"
+
+.git\objects\52\21768680b43523228608ad125a1a2ea4ce8552="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
+
+.git\objects\57\9303c8469cea0d9fa41f18f1932229a70fbef3="[Error reading file: 'utf-8' codec can't decode byte 0x9d in position 2: invalid start byte]"
+
+.git\objects\59\9c289e5ab468203638f9e6ab1dbadc3650cf6e="[Error reading file: 'utf-8' codec can't decode byte 0xc8 in position 17: invalid continuation byte]"
+
+.git\objects\60\e212cc8b12d99ada36ea11f64215289b767c6d="[Error reading file: 'utf-8' codec can't decode byte 0x95 in position 2: invalid start byte]"
+
+.git\objects\64\abb682e81e969136f7c1b8b80b7b2b196bf68d="[Error reading file: 'utf-8' codec can't decode bytes in position 2-3: invalid continuation byte]"
+
+.git\objects\65\1f9993cad4783b0ea35da98dcc70577625da28="[Error reading file: 'utf-8' codec can't decode byte 0xb6 in position 8: invalid start byte]"
+
+.git\objects\69\7ab7df56388570bc271252b9447995a0654c65="[Error reading file: 'utf-8' codec can't decode byte 0x95 in position 2: invalid start byte]"
+
+.git\objects\87\0681d1025fce7483cb9d69c7b9b045d6b02afc="[Error reading file: 'utf-8' codec can't decode byte 0xc1 in position 4: invalid start byte]"
+
+.git\objects\90\8caa4f7ce05137f9429b17b948bf5e842d0028="[Error reading file: 'utf-8' codec can't decode byte 0x95 in position 2: invalid start byte]"
+
+.git\objects\90\d7dacc65b06301393a699bb45d98a841554001="[Error reading file: 'utf-8' codec can't decode byte 0x95 in position 2: invalid start byte]"
+
+.git\objects\94\7a02fee58ff49df2a7debb17a5cd8fa002727d="[Error reading file: 'utf-8' codec can't decode byte 0x9d in position 2: invalid start byte]"
+
+.git\objects\9d\3df7c9da42876531c27963af94d9cbac58fc0d="[Error reading file: 'utf-8' codec can't decode byte 0xad in position 2: invalid start byte]"
+
+.git\objects\9f\82ac3ba62c0c98ad5c19536de3ae1e215c51db="[Error reading file: 'utf-8' codec can't decode byte 0xad in position 2: invalid start byte]"
+
+.git\objects\a2\49c3a5d949066e43f820b89838df53a34206c4="[Error reading file: 'utf-8' codec can't decode byte 0x9d in position 2: invalid start byte]"
+
+.git\objects\a4\fd767cd0a51ef1bee4d3eebd0a7278cf5050a3="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
+
+.git\objects\aa\f0dcffadcb0386e138b53feb78d45d14790e0e="[Error reading file: 'utf-8' codec can't decode byte 0xb5 in position 2: invalid start byte]"
+
+.git\objects\ab\af6e1c33cdd8e48c759b296ddab94b728095ed="[Error reading file: 'utf-8' codec can't decode byte 0x91 in position 3: invalid start byte]"
+
+.git\objects\ad\5b00622334c361f25d1ca3942efc2cdb6afdfe="[Error reading file: 'utf-8' codec can't decode byte 0xb5 in position 2: invalid start byte]"
+
+.git\objects\b6\0b6ce6eaf5f2bba183b5c689328e21fe980e6e="[Error reading file: 'utf-8' codec can't decode byte 0xb5 in position 2: invalid start byte]"
+
+.git\objects\b6\af945218c4b8ae45421e359a06d0f6482c0cd4="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
+
+.git\objects\b6\c64e6a189d449b2e4f09f0e3cca1d2d62173ec="[Error reading file: 'utf-8' codec can't decode byte 0x8f in position 3: invalid start byte]"
+
+.git\objects\b7\4113eef8207bb8ab524a8564a30417bea2f677="[Error reading file: 'utf-8' codec can't decode byte 0xd0 in position 21: invalid continuation byte]"
+
+.git\objects\bf\f792ab6afd3decfbeaaf8a540049c3033ff6cf="[Error reading file: 'utf-8' codec can't decode byte 0xb5 in position 2: invalid start byte]"
+
+.git\objects\c3\aacfd9acd56c01042d03bb4a3d7abb7e0537c3="[Error reading file: 'utf-8' codec can't decode byte 0xe1 in position 4: invalid continuation byte]"
+
+.git\objects\c4\bed0a79770feb6bc259e39cb22ebe88fce4bb1="[Error reading file: 'utf-8' codec can't decode byte 0x9d in position 2: invalid start byte]"
+
+.git\objects\c4\fc5f57b0cba01f7eb81866f4b4a56878e455cd="[Error reading file: 'utf-8' codec can't decode byte 0xad in position 2: invalid start byte]"
+
+.git\objects\c6\7d609efef7802ed7d2e59a39016221f45b047c="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
+
+.git\objects\c8\0291eb5d7aae071eb3d51e35c51be878f99534="[Error reading file: 'utf-8' codec can't decode byte 0xb2 in position 9: invalid start byte]"
+
+.git\objects\cb\9e0187526ac854d6abd1e074871b8e2e27e641="[Error reading file: 'utf-8' codec can't decode byte 0xc2 in position 6: invalid continuation byte]"
+
+.git\objects\cd\02170244f6f0433c273afa3798964769cf6684="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
+
+.git\objects\ce\d9e4bd2052f1917cd4829506f74b28407a7da3="[Error reading file: 'utf-8' codec can't decode byte 0xdd in position 4: invalid continuation byte]"
+
+.git\objects\d1\6b1bc9e29ce99d92d6ede9a6a3db7514b5bbdc="[Error reading file: 'utf-8' codec can't decode byte 0xad in position 2: invalid start byte]"
+
+.git\objects\d4\793b19ba5e5d75fe3f052a67e2521f2a3d4010="[Error reading file: 'utf-8' codec can't decode byte 0x85 in position 2: invalid start byte]"
+
+.git\objects\d7\dea9b39f752899f8b7f5e4ecfb8a713b8b4307="[Error reading file: 'utf-8' codec can't decode byte 0xc5 in position 2: invalid continuation byte]"
+
+.git\objects\d8\17ef08c389816b825032f571f0d681d560ba94="[Error reading file: 'utf-8' codec can't decode byte 0xdb in position 6: invalid continuation byte]"
+
+.git\objects\d8\6b0b733883e58ad5c848b7f2b32efa86fec895="[Error reading file: 'utf-8' codec can't decode byte 0xe5 in position 2: invalid continuation byte]"
+
+.git\objects\db\7440848c71c6996607c2b105953727a5bbf7a1="[Error reading file: 'utf-8' codec can't decode byte 0xd1 in position 4: invalid continuation byte]"
+
+.git\objects\df\61a86898a128b3495a2a3009874eb96fb7c87a="[Error reading file: 'utf-8' codec can't decode byte 0x9d in position 2: invalid start byte]"
+
+.git\objects\ea\c2023921d531493d7cea0dfdcd334f941a32f5="[Error reading file: 'utf-8' codec can't decode byte 0x90 in position 3: invalid start byte]"
+
+.git\objects\eb\f2b2165ef82a9e179918ff4ea096baee3bdf94="[Error reading file: 'utf-8' codec can't decode byte 0x90 in position 3: invalid start byte]"
+
+.git\objects\ed\b989945c1e8d12ed0dc68cf6c3803c54f10456="[Error reading file: 'utf-8' codec can't decode byte 0xcd in position 2: invalid continuation byte]"
+
+.git\objects\f2\c5d175ce38cccb358f59da14a4af391988b17b="[Error reading file: 'utf-8' codec can't decode byte 0x95 in position 2: invalid start byte]"
+
+.git\objects\f7\aa6eb409cad09cfe08d8120b7c5137eb839604="[Error reading file: 'utf-8' codec can't decode byte 0x8f in position 5: invalid start byte]"
+
+.git\refs\heads\main="30080554491b9a8b0e443b521e90a7283ccf54df
+"
+
+.git\refs\heads\webscan="39622266d4eb8a5465d597b343c53181bf2fbbf3
+"
+
+.git\refs\remotes\origin\main="30080554491b9a8b0e443b521e90a7283ccf54df
+"
+
+.git\refs\remotes\origin\webscan="39622266d4eb8a5465d597b343c53181bf2fbbf3
+"
+
 backend\app.py="from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from scanner import run_nmap_scan
+from typing import List, Optional
 import logging
+
+# Import existing scanner
+from scanner import run_nmap_scan
+
+# Import new scanners
+from scanners.nikto_scanner import run_nikto_scan
+from scanners.sqlmap_scanner import run_sqlmap_scan
+from scanners.xss_tester import run_xss_test
+from scanners.directory_scanner import run_directory_scan
+from scanners.header_checker import check_security_headers
+from scanners.source_analyzer import analyze_source_code
+from scanners.config_checker import check_config_exposure
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -1045,14 +1285,38 @@ app.add_middleware(
     allow_headers=[\"*\"],
 )
 
+# ========== REQUEST/RESPONSE MODELS ==========
+
 class ScanRequest(BaseModel):
     target: str
     scan_type: str = \"quick\"
 
-class ScanResponse(BaseModel):
+class WebScanRequest(BaseModel):
+    target: str
+
+class SQLInjectionRequest(BaseModel):
+    target: str
+    test_urls: Optional[List[str]] = None
+
+class XSSTestRequest(BaseModel):
+    target: str
+    test_forms: bool = True
+
+class DirectoryScanRequest(BaseModel):
+    target: str
+    wordlist: str = \"common\"
+
+class ConfigExposureRequest(BaseModel):
+    target: str
+    files: Optional[List[str]] = None
+
+class VulnerabilityResponse(BaseModel):
     status: str
     target: str
-    results: str
+    vulnerabilities: Optional[List[dict]] = []
+    results: Optional[str] = None
+
+# ========== ENDPOINTS ==========
 
 @app.get(\"/\")
 def root():
@@ -1060,57 +1324,172 @@ def root():
         \"status\": \"operational\",
         \"service\": \"BlackFlag Backend v2\",
         \"container\": \"backendv2\",
-        \"tools\": [\"nmap\"]
+        \"tools\": [\"nmap\", \"nikto\", \"sqlmap\", \"dirb\"]
     }
 
-@app.post(\"/api/scan\", response_model=ScanResponse)
-def scan_target(request: ScanRequest):
-    logger.info(f\"Received scan request for target: {request.target}\")
+@app.post(\"/api/scan\")
+def scan_nmap(request: ScanRequest):
+    \"\"\"Original nmap scanner\"\"\"
+    logger.info(f\"Nmap scan: {request.target}\")
     
     try:
-        scan_results = run_nmap_scan(request.target, request.scan_type)
-        logger.info(f\"Scan completed for {request.target}\")
+        results = run_nmap_scan(request.target, request.scan_type)
+        return {
+            \"status\": \"success\",
+            \"target\": request.target,
+            \"results\": results
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post(\"/api/web-vuln-scan\", response_model=VulnerabilityResponse)
+def web_vulnerability_scan(request: WebScanRequest):
+    \"\"\"Nikto web vulnerability scanner\"\"\"
+    logger.info(f\"Nikto scan: {request.target}\")
+    
+    try:
+        result = run_nikto_scan(request.target)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post(\"/api/sql-injection-test\", response_model=VulnerabilityResponse)
+def sql_injection_test(request: SQLInjectionRequest):
+    \"\"\"SQLmap injection testing\"\"\"
+    logger.info(f\"SQL injection test: {request.target}\")
+    
+    try:
+        result = run_sqlmap_scan(request.target, request.test_urls)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post(\"/api/xss-test\", response_model=VulnerabilityResponse)
+def xss_test(request: XSSTestRequest):
+    \"\"\"XSS vulnerability testing\"\"\"
+    logger.info(f\"XSS test: {request.target}\")
+    
+    try:
+        result = run_xss_test(request.target, request.test_forms)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post(\"/api/directory-scan\", response_model=VulnerabilityResponse)
+def directory_scan(request: DirectoryScanRequest):
+    \"\"\"Directory and file discovery\"\"\"
+    logger.info(f\"Directory scan: {request.target}\")
+    
+    try:
+        result = run_directory_scan(request.target, request.wordlist)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post(\"/api/header-check\", response_model=VulnerabilityResponse)
+def header_check(request: WebScanRequest):
+    \"\"\"Security headers analysis\"\"\"
+    logger.info(f\"Header check: {request.target}\")
+    
+    try:
+        result = check_security_headers(request.target)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post(\"/api/source-analysis\", response_model=VulnerabilityResponse)
+def source_analysis(request: WebScanRequest):
+    \"\"\"HTML source code analysis\"\"\"
+    logger.info(f\"Source analysis: {request.target}\")
+    
+    try:
+        result = analyze_source_code(request.target)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post(\"/api/config-exposure\", response_model=VulnerabilityResponse)
+def config_exposure(request: ConfigExposureRequest):
+    \"\"\"Configuration file exposure check\"\"\"
+    logger.info(f\"Config check: {request.target}\")
+    
+    try:
+        result = check_config_exposure(request.target, request.files)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post(\"/api/full-assessment\", response_model=VulnerabilityResponse)
+def full_assessment(request: WebScanRequest):
+    \"\"\"Comprehensive security assessment\"\"\"
+    logger.info(f\"Full assessment: {request.target}\")
+    
+    all_vulnerabilities = []
+    
+    try:
+        # Run all scans
+        scans = [
+            check_security_headers(request.target),
+            analyze_source_code(request.target),
+            check_config_exposure(request.target),
+            run_xss_test(request.target),
+            run_directory_scan(request.target)
+        ]
         
-        return ScanResponse(
-            status=\"success\",
-            target=request.target,
-            results=scan_results
-        )
+        for scan_result in scans:
+            if scan_result.get('vulnerabilities'):
+                all_vulnerabilities.extend(scan_result['vulnerabilities'])
+        
+        return {
+            \"status\": \"success\",
+            \"target\": request.target,
+            \"vulnerabilities\": all_vulnerabilities
+        }
     
     except Exception as e:
-        logger.error(f\"Scan failed: {str(e)}\")
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get(\"/api/status\")
 def get_status():
     return {
         \"nmap\": \"available\",
+        \"nikto\": \"available\",
+        \"sqlmap\": \"available\",
+        \"dirb\": \"available\",
         \"backend\": \"running\",
         \"container\": \"backendv2\"
     }"
 
 backend\Dockerfile="FROM kalilinux/kali-rolling
 
-# Use reliable Cloudflare-backed mirror
-RUN sed -i 's|http://http.kali.org/kali|http://archive-4.kali.org/kali|g' /etc/apt/sources.list || true
+# Use multiple mirrors for reliability
+RUN echo \"deb http://http.kali.org/kali kali-rolling main non-free contrib\" > /etc/apt/sources.list && \
+    echo \"deb http://archive-4.kali.org/kali kali-rolling main non-free contrib\" >> /etc/apt/sources.list
 
-# Install Python, nmap, and essentials
-RUN apt-get update && \
+# Update and install tools with better error handling
+RUN apt-get update --fix-missing && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       python3 \
       python3-venv \
       python3-pip \
       nmap \
+      nikto \
+      sqlmap \
+      dirb \
       curl \
       ca-certificates \
+      procps \
+      && apt-get clean \
       && rm -rf /var/lib/apt/lists/*
 
 # Create virtual environment and install Python packages
 RUN python3 -m venv /opt/venv && \
+    /opt/venv/bin/pip install --no-cache-dir --upgrade pip && \
     /opt/venv/bin/pip install --no-cache-dir \
       fastapi==0.104.1 \
-      uvicorn[standard]==0.24.0 \
-      pydantic==2.5.0
+      uvicorn==0.24.0 \
+      requests==2.31.0 \
+      beautifulsoup4==4.12.2
 
 # Add venv to PATH
 ENV PATH=\"/opt/venv/bin:${PATH}\"
@@ -1119,10 +1498,15 @@ WORKDIR /app
 
 # Copy application files
 COPY app.py scanner.py ./
+COPY scanners/ ./scanners/
+
+# Add health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+  CMD curl -f http://localhost:8000/ || exit 1
 
 EXPOSE 8000
 
-CMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]"
+CMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\", \"--reload\"]"
 
 backend\scanner.py="import subprocess
 import logging
@@ -1163,6 +1547,464 @@ def run_nmap_scan(target: str, scan_type: str = \"quick\") -> str:
         logger.error(f\"Scan error: {str(e)}\")
         return f\"Error: {str(e)}\""
 
+backend\scanners\config_checker.py="import requests
+import logging
+
+logger = logging.getLogger(__name__)
+
+SENSITIVE_FILES = [
+    '.env',
+    'config.php',
+    'wp-config.php',
+    '.htaccess',
+    '.git/config',
+    'composer.json',
+    'package.json',
+    'web.config',
+    'database.yml',
+    '.htpasswd',
+    'phpinfo.php'
+]
+
+def check_config_exposure(target: str, files: list = None) -> dict:
+    \"\"\"
+    Check for exposed configuration files
+    \"\"\"
+    if files is None:
+        files = SENSITIVE_FILES
+    
+    vulnerabilities = []
+    
+    for filename in files:
+        url = f\"{target.rstrip('/')}/{filename}\"
+        
+        try:
+            response = requests.get(url, timeout=5, allow_redirects=False)
+            
+            if response.status_code == 200:
+                vulnerabilities.append({
+                    \"title\": f\"Exposed Configuration File: {filename}\",
+                    \"severity\": \"critical\" if filename == '.env' else \"high\",
+                    \"description\": f\"File {filename} is publicly accessible\",
+                    \"location\": url,
+                    \"recommendation\": f\"Block access to {filename} via server configuration\"
+                })
+        
+        except Exception as e:
+            logger.debug(f\"Config check error for {filename}: {str(e)}\")
+    
+    return {
+        \"status\": \"success\",
+        \"target\": target,
+        \"vulnerabilities\": vulnerabilities
+    }"
+
+backend\scanners\directory_scanner.py="import subprocess
+import logging
+
+logger = logging.getLogger(__name__)
+
+def run_directory_scan(target: str, wordlist: str = \"common\") -> dict:
+    \"\"\"
+    Discover hidden directories and files
+    \"\"\"
+    logger.info(f\"Running directory scan on {target}\")
+    
+    # Use dirb with common wordlist
+    wordlist_path = \"/usr/share/dirb/wordlists/common.txt\"
+    
+    try:
+        result = subprocess.run(
+            [\"dirb\", target, wordlist_path, \"-S\", \"-r\"],
+            capture_output=True,
+            text=True,
+            timeout=120
+        )
+        
+        output = result.stdout
+        vulnerabilities = parse_dirb_output(output, target)
+        
+        return {
+            \"status\": \"success\",
+            \"target\": target,
+            \"vulnerabilities\": vulnerabilities,
+            \"raw_output\": output
+        }
+    
+    except subprocess.TimeoutExpired:
+        return {
+            \"status\": \"timeout\",
+            \"target\": target,
+            \"vulnerabilities\": [],
+            \"raw_output\": \"Scan timeout\"
+        }
+    except Exception as e:
+        logger.error(f\"Directory scan failed: {str(e)}\")
+        return {
+            \"status\": \"error\",
+            \"target\": target,
+            \"vulnerabilities\": [],
+            \"raw_output\": str(e)
+        }
+
+def parse_dirb_output(output: str, target: str) -> list:
+    \"\"\"
+    Parse dirb output for interesting findings
+    \"\"\"
+    vulns = []  # ← Make sure this is 'vulns'
+    interesting_paths = []
+    
+    for line in output.split('\n'):
+        if '==> DIRECTORY:' in line or '+ ' in line:
+            path = line.split()[-1] if line.split() else \"\"
+            
+            if any(keyword in path.lower() for keyword in 
+                ['admin', 'backup', 'config', '.env', 'db', 'sql', 'test']):
+                interesting_paths.append(path)
+    
+    if interesting_paths:
+        vulns.append({
+            \"title\": \"Sensitive Directories/Files Discovered\",
+            \"severity\": \"medium\", 
+            \"description\": f\"Found {len(interesting_paths)} interesting paths: {', '.join(interesting_paths[:5])}\",
+            \"location\": target,
+            \"recommendation\": \"Restrict access to sensitive directories\"
+        })
+    
+    return vulns  # ← Fixed: was 'vulnss'"
+
+backend\scanners\header_checker.py="import requests
+import logging
+
+logger = logging.getLogger(__name__)
+
+SECURITY_HEADERS = {
+    \"X-Frame-Options\": {\"severity\": \"medium\", \"purpose\": \"Clickjacking protection\"},
+    \"X-Content-Type-Options\": {\"severity\": \"low\", \"purpose\": \"MIME-sniffing protection\"},
+    \"Strict-Transport-Security\": {\"severity\": \"high\", \"purpose\": \"HTTPS enforcement\"},
+    \"Content-Security-Policy\": {\"severity\": \"high\", \"purpose\": \"XSS/injection protection\"},
+    \"X-XSS-Protection\": {\"severity\": \"low\", \"purpose\": \"Legacy XSS filter\"},
+    \"Referrer-Policy\": {\"severity\": \"low\", \"purpose\": \"Referrer control\"},
+    \"Permissions-Policy\": {\"severity\": \"low\", \"purpose\": \"Feature restriction\"}
+}
+
+def check_security_headers(target: str) -> dict:
+    \"\"\"
+    Analyze HTTP security headers
+    \"\"\"
+    vulnerabilities = []
+    
+    try:
+        response = requests.get(target, timeout=10, allow_redirects=True)
+        headers = response.headers
+        
+        for header, info in SECURITY_HEADERS.items():
+            if header not in headers:
+                vulnerabilities.append({
+                    \"title\": f\"Missing Security Header: {header}\",
+                    \"severity\": info[\"severity\"],
+                    \"description\": f\"Purpose: {info['purpose']}\",
+                    \"location\": target,
+                    \"recommendation\": f\"Add '{header}' header to HTTP responses\"
+                })
+        
+        # Check for information disclosure
+        if 'Server' in headers:
+            vulnerabilities.append({
+                \"title\": \"Server Banner Disclosure\",
+                \"severity\": \"info\",
+                \"description\": f\"Server header reveals: {headers['Server']}\",
+                \"location\": target,
+                \"recommendation\": \"Remove or obfuscate Server header\"
+            })
+        
+        return {
+            \"status\": \"success\",
+            \"target\": target,
+            \"vulnerabilities\": vulnerabilities
+        }
+    
+    except Exception as e:
+        logger.error(f\"Header check failed: {str(e)}\")
+        return {
+            \"status\": \"error\",
+            \"target\": target,
+            \"vulnerabilities\": [],
+            \"error\": str(e)
+        }"
+
+backend\scanners\nikto_scanner.py="import subprocess
+import logging
+
+logger = logging.getLogger(__name__)
+
+def run_nikto_scan(target: str) -> dict:
+    \"\"\"
+    Run Nikto web vulnerability scanner
+    \"\"\"
+    logger.info(f\"Running Nikto scan on {target}\")
+    
+    try:
+        result = subprocess.run(
+            [\"nikto\", \"-h\", target, \"-Format\", \"txt\", \"-Tuning\", \"x\"],
+            capture_output=True,
+            text=True,
+            timeout=300
+        )
+        
+        output = result.stdout if result.returncode == 0 else result.stderr
+        vulnerabilities = parse_nikto_output(output)
+        
+        return {
+            \"status\": \"success\",
+            \"target\": target,
+            \"vulnerabilities\": vulnerabilities,
+            \"raw_output\": output
+        }
+    
+    except subprocess.TimeoutExpired:
+        return {
+            \"status\": \"timeout\",
+            \"target\": target,
+            \"vulnerabilities\": [],
+            \"raw_output\": \"Scan timeout after 5 minutes\"
+        }
+    except Exception as e:
+        logger.error(f\"Nikto scan failed: {str(e)}\")
+        return {
+            \"status\": \"error\",
+            \"target\": target,
+            \"vulnerabilities\": [],
+            \"raw_output\": str(e)
+        }
+
+def parse_nikto_output(output: str) -> list:
+    \"\"\"
+    Parse Nikto output to extract vulnerabilities
+    \"\"\"
+    vulns = []
+    
+    for line in output.split('\n'):
+        if '+ ' in line and any(keyword in line.lower() for keyword in 
+            ['vuln', 'missing', 'found', 'accessible', 'exposed', 'weak']):
+            
+            severity = \"medium\"
+            if any(word in line.lower() for word in ['critical', 'dangerous', 'shell']):
+                severity = \"high\"
+            elif any(word in line.lower() for word in ['info', 'banner']):
+                severity = \"low\"
+            
+            vulns.append({
+                \"title\": \"Web Server Vulnerability\",
+                \"severity\": severity,
+                \"description\": line.strip(),
+                \"location\": \"Web Server\",
+                \"recommendation\": \"Review Nikto findings and patch affected components\"
+            })
+    
+    return vulns"
+
+backend\scanners\source_analyzer.py="import requests
+import re
+import logging
+
+logger = logging.getLogger(__name__)
+
+def analyze_source_code(target: str) -> dict:
+    \"\"\"
+    Analyze HTML source for sensitive information
+    \"\"\"
+    vulnerabilities = []
+    
+    try:
+        response = requests.get(target, timeout=10)
+        html = response.text
+        
+        # Check for credentials in comments
+        comment_secrets = re.findall(r'<!--[\s\S]*?(?:password|credential|key|secret|admin)[\s\S]*?-->', html, re.IGNORECASE)
+        if comment_secrets:
+            vulnerabilities.append({
+                \"title\": \"Credentials Found in HTML Comments\",
+                \"severity\": \"high\",
+                \"description\": f\"Found {len(comment_secrets)} comments containing sensitive keywords\",
+                \"location\": target,
+                \"recommendation\": \"Remove all sensitive information from HTML comments\"
+            })
+        
+        # Check for hardcoded API keys
+        api_keys = re.findall(r'(?:api[_-]?key|apikey|access[_-]?key)[\s]*[=:][\s]*[\"\']([^\"\']+)[\"\']', html, re.IGNORECASE)
+        if api_keys:
+            vulnerabilities.append({
+                \"title\": \"API Keys in Source Code\",
+                \"severity\": \"critical\",
+                \"description\": f\"Found {len(api_keys)} potential API keys in HTML\",
+                \"location\": target,
+                \"recommendation\": \"Never expose API keys in client-side code\"
+            })
+        
+        # Check for TODO comments
+        todos = re.findall(r'<!--[\s\S]*?TODO[\s\S]*?-->', html, re.IGNORECASE)
+        if todos:
+            vulnerabilities.append({
+                \"title\": \"Development Comments (TODO) Found\",
+                \"severity\": \"info\",
+                \"description\": f\"Found {len(todos)} TODO comments\",
+                \"location\": target,
+                \"recommendation\": \"Remove development comments from production\"
+            })
+        
+        return {
+            \"status\": \"success\",
+            \"target\": target,
+            \"vulnerabilities\": vulnerabilities
+        }
+    
+    except Exception as e:
+        logger.error(f\"Source analysis failed: {str(e)}\")
+        return {
+            \"status\": \"error\",
+            \"target\": target,
+            \"vulnerabilities\": [],
+            \"error\": str(e)
+        }"
+
+backend\scanners\sqlmap_scanner.py="import subprocess
+import logging
+
+logger = logging.getLogger(__name__)
+
+def run_sqlmap_scan(target: str, test_urls: list = None) -> dict:
+    \"\"\"
+    Run SQLmap injection testing
+    \"\"\"
+    if test_urls is None:
+        test_urls = ['/sqli.php?q=test', '/login.php', '/search.php']
+    
+    vulnerabilities = []
+    
+    for path in test_urls:
+        full_url = f\"{target.rstrip('/')}{path}\"
+        logger.info(f\"Testing SQL injection on {full_url}\")
+        
+        try:
+            result = subprocess.run(
+                [\"sqlmap\", \"-u\", full_url, \"--batch\", \"--level=1\", \"--risk=1\", 
+                 \"--technique=BEUST\", \"--timeout=30\", \"--retries=1\"],
+                capture_output=True,
+                text=True,
+                timeout=60
+            )
+            
+            output = result.stdout + result.stderr
+            
+            if any(keyword in output.lower() for keyword in 
+                ['vulnerable', 'injectable', 'parameter']):
+                vulnerabilities.append({
+                    \"title\": f\"SQL Injection Found: {path}\",
+                    \"severity\": \"high\",
+                    \"description\": f\"SQL injection vulnerability detected in {path}\",
+                    \"location\": full_url,
+                    \"recommendation\": \"Use prepared statements and parameterized queries\"
+                })
+        
+        except subprocess.TimeoutExpired:
+            logger.warning(f\"SQLmap timeout on {full_url}\")
+        except Exception as e:
+            logger.error(f\"SQLmap error: {str(e)}\")
+    
+    return {
+        \"status\": \"success\",
+        \"target\": target,
+        \"vulnerabilities\": vulnerabilities
+    }"
+
+backend\scanners\xss_tester.py="import requests
+import logging
+from bs4 import BeautifulSoup
+
+logger = logging.getLogger(__name__)
+
+XSS_PAYLOADS = [
+    \"<script>alert('XSS')</script>\",
+    \"<img src=x onerror=alert('XSS')>\",
+    \"<svg onload=alert('XSS')>\",
+    \"javascript:alert('XSS')\"
+]
+
+def run_xss_test(target: str, test_forms: bool = True) -> dict:
+    \"\"\"
+    Test for XSS vulnerabilities
+    \"\"\"
+    vulnerabilities = []
+    
+    # Test common XSS endpoints
+    xss_urls = [
+        '/xss.php?q=',
+        '/search.php?q=',
+        '/comments.php'
+    ]
+    
+    for url_path in xss_urls:
+        full_url = f\"{target.rstrip('/')}{url_path}\"
+        
+        for payload in XSS_PAYLOADS[:2]:  # Test first 2 payloads
+            try:
+                response = requests.get(
+                    f\"{full_url}{payload}\",
+                    timeout=10,
+                    allow_redirects=True
+                )
+                
+                if payload in response.text:
+                    vulnerabilities.append({
+                        \"title\": f\"Reflected XSS: {url_path}\",
+                        \"severity\": \"high\",
+                        \"description\": f\"Unescaped user input reflected in response\",
+                        \"location\": full_url,
+                        \"recommendation\": \"Sanitize and escape all user inputs before output\"
+                    })
+                    break  # Found XSS, move to next URL
+            
+            except Exception as e:
+                logger.debug(f\"XSS test error on {full_url}: {str(e)}\")
+    
+    # Check for forms (stored XSS potential)
+    if test_forms:
+        try:
+            response = requests.get(f\"{target.rstrip('/')}/comments.php\", timeout=10)
+            soup = BeautifulSoup(response.text, 'html.parser')
+            
+            if soup.find_all('form'):
+                vulnerabilities.append({
+                    \"title\": \"Potential Stored XSS in Forms\",
+                    \"severity\": \"medium\",
+                    \"description\": \"Forms found that may not sanitize input\",
+                    \"location\": f\"{target}/comments.php\",
+                    \"recommendation\": \"Implement input validation and output encoding\"
+                })
+        except Exception as e:
+            logger.debug(f\"Form check error: {str(e)}\")
+    
+    return {
+        \"status\": \"success\",
+        \"target\": target,
+        \"vulnerabilities\": vulnerabilities
+    }"
+
+backend\scanners\__init__.py="\"\"\"
+BlackFlag Security Scanner Modules
+\"\"\"
+
+__all__ = [
+    'nikto_scanner',
+    'sqlmap_scanner', 
+    'xss_tester',
+    'directory_scanner',
+    'header_checker',
+    'source_analyzer',
+    'config_checker'
+]"
+
 frontend\Dockerfile="FROM nginx:alpine
 
 # Remove default nginx config
@@ -1199,296 +2041,1408 @@ frontend\nginx.conf="server {
     }
 }"
 
-frontend\www\app.js="// API base URL - THIS GOES THROUGH NGINX PROXY!
-const API_BASE = '/api';  // NOT http://backend-blackarch:8000 !
+frontend\www\app.js="// ========================================
+// RAVEN SCANNER - JAVASCRIPT CONTROLLER
+// ========================================
 
-/**
- * Start a security scan
- */
-async function startScan() {
-    const target = document.getElementById('target').value;
-    const scanType = document.getElementById('scanType').value;
-    const resultsDiv = document.getElementById('results');
-    const loadingDiv = document.getElementById('loading');
-    const scanBtn = document.getElementById('scanBtn');
+const API_BASE = '/api';
 
-    if (!target) {
-        alert('Please enter a target');
+// Scanner endpoint mappings
+const SCANNER_ENDPOINTS = {
+    nmap: {
+        endpoint: '/scan',
+        getPayload: () => ({
+            target: document.getElementById('nmap-target').value.trim(),
+            scan_type: document.getElementById('nmap-scan-type').value
+        })
+    },
+    nikto: {
+        endpoint: '/web-vuln-scan',
+        getPayload: () => ({
+            target: document.getElementById('nikto-target').value.trim()
+        })
+    },
+    sqlmap: {
+        endpoint: '/sql-injection-test',
+        getPayload: () => {
+            const urls = document.getElementById('sqlmap-urls').value.trim();
+            return {
+                target: document.getElementById('sqlmap-target').value.trim(),
+                test_urls: urls ? urls.split(',').map(u => u.trim()) : null
+            };
+        }
+    },
+    xss: {
+        endpoint: '/xss-test',
+        getPayload: () => ({
+            target: document.getElementById('xss-target').value.trim(),
+            test_forms: document.getElementById('xss-forms').checked
+        })
+    },
+    directory: {
+        endpoint: '/directory-scan',
+        getPayload: () => ({
+            target: document.getElementById('directory-target').value.trim(),
+            wordlist: document.getElementById('directory-wordlist').value
+        })
+    },
+    header: {
+        endpoint: '/header-check',
+        getPayload: () => ({
+            target: document.getElementById('header-target').value.trim()
+        })
+    },
+    source: {
+        endpoint: '/source-analysis',
+        getPayload: () => ({
+            target: document.getElementById('source-target').value.trim()
+        })
+    },
+    config: {
+        endpoint: '/config-exposure',
+        getPayload: () => {
+            const files = document.getElementById('config-files').value.trim();
+            return {
+                target: document.getElementById('config-target').value.trim(),
+                files: files ? files.split(',').map(f => f.trim()) : null
+            };
+        }
+    }
+};
+
+// ========================================
+// SCANNER NAVIGATION
+// ========================================
+
+function initializeScannerNavigation() {
+    const scannerItems = document.querySelectorAll('.scanner-item');
+    
+    scannerItems.forEach(item => {
+        item.addEventListener('click', () => {
+            const scannerName = item.dataset.scanner;
+            switchScanner(scannerName);
+        });
+    });
+}
+
+function switchScanner(scannerName) {
+    // Update sidebar active state
+    document.querySelectorAll('.scanner-item').forEach(item => {
+        item.classList.remove('active');
+    });
+    document.querySelector(`[data-scanner=\"${scannerName}\"]`).classList.add('active');
+    
+    // Update content panel
+    document.querySelectorAll('.scanner-panel').forEach(panel => {
+        panel.classList.remove('active');
+    });
+    document.getElementById(`${scannerName}-panel`).classList.add('active');
+}
+
+// ========================================
+// SCAN EXECUTION
+// ========================================
+
+async function runScan(scannerType) {
+    const config = SCANNER_ENDPOINTS[scannerType];
+    const payload = config.getPayload();
+    
+    // Validate target
+    if (!payload.target) {
+        appendToConsole(scannerType, '[ERROR] Target field is required', 'error');
         return;
     }
-
-    // Show loading, disable button
-    loadingDiv.classList.remove('hidden');
-    resultsDiv.textContent = 'Initializing scan...';
-    scanBtn.disabled = true;
-
+    
+    // Clear previous results
+    const outputElement = document.getElementById(`${scannerType}-output`);
+    outputElement.innerHTML = '<span class=\"console-prompt\">[INITIATING]</span> Starting scan process...\n';
+    
+    // Show progress indicator
+    const progressElement = document.getElementById(`${scannerType}-progress`);
+    progressElement.classList.remove('hidden');
+    
     try {
-        // ⭐⭐⭐ THIS REQUEST GOES THROUGH NGINX PROXY ⭐⭐⭐
-        // Browser sends to: http://localhost:3000/api/scan
-        // Nginx forwards to: http://backend-blackarch:8000/api/scan
-        const response = await fetch(`${API_BASE}/scan`, {
+        appendToConsole(scannerType, `[INFO] Target: ${payload.target}`, 'info');
+        appendToConsole(scannerType, `[INFO] Endpoint: ${API_BASE}${config.endpoint}`, 'info');
+        appendToConsole(scannerType, '[INFO] Sending request to backend...\n', 'info');
+        
+        // Add timeout to fetch request
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 120000); // 2 minute timeout
+        
+        const response = await fetch(`${API_BASE}${config.endpoint}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({
-                target: target,
-                scan_type: scanType
-            })
+            body: JSON.stringify(payload),
+            signal: controller.signal
         });
-
+        
+        clearTimeout(timeoutId);
+        
+        appendToConsole(scannerType, `[DEBUG] Response status: ${response.status}`, 'info');
+        
         if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+            const errorText = await response.text();
+            let errorMessage;
+            try {
+                const errorData = JSON.parse(errorText);
+                errorMessage = errorData.detail || errorText;
+            } catch {
+                errorMessage = errorText || `HTTP ${response.status}: ${response.statusText}`;
+            }
+            throw new Error(errorMessage);
         }
-
-        const data = await response.json();
         
-        // Display results
-        resultsDiv.textContent = data.results;
+        const data = await response.json();
+        appendToConsole(scannerType, '[DEBUG] Received response data', 'info');
+        displayScanResults(scannerType, data);
         
     } catch (error) {
-        resultsDiv.textContent = `❌ Error: ${error.message}\n\nMake sure backend container is running.`;
+        if (error.name === 'AbortError') {
+            appendToConsole(scannerType, '\n[ERROR] Scan timeout - operation took too long', 'error');
+        } else {
+            appendToConsole(scannerType, `\n[ERROR] Scan failed: ${error.message}`, 'error');
+        }
+        appendToConsole(scannerType, '[DEBUG] Check browser network tab for details', 'info');
     } finally {
-        loadingDiv.classList.add('hidden');
-        scanBtn.disabled = false;
+        progressElement.classList.add('hidden');
     }
 }
 
-/**
- * Check backend status
- */
-async function checkStatus() {
-    const resultsDiv = document.getElementById('results');
+// ========================================
+// RESULTS DISPLAY
+// ========================================
+
+function displayScanResults(scannerType, data) {
+    appendToConsole(scannerType, '\n[SUCCESS] Scan completed successfully', 'success');
+    appendToConsole(scannerType, `[INFO] Timestamp: ${new Date().toLocaleString()}`, 'info');
+    appendToConsole(scannerType, '═'.repeat(60) + '\n', 'info');
     
-    try {
-        // This also goes through proxy
-        const response = await fetch(`${API_BASE}/status`);
-        const data = await response.json();
+    // Display vulnerabilities if present
+    if (data.vulnerabilities && data.vulnerabilities.length > 0) {
+        appendToConsole(scannerType, `\n[ALERT] ${data.vulnerabilities.length} vulnerabilities detected:\n`, 'warning');
         
-        resultsDiv.textContent = JSON.stringify(data, null, 2);
-    } catch (error) {
-        resultsDiv.textContent = `❌ Backend unreachable: ${error.message}`;
+        data.vulnerabilities.forEach((vuln, index) => {
+            const severityClass = getSeverityClass(vuln.severity);
+            appendToConsole(scannerType, `\n[${index + 1}] ${vuln.title}`, 'warning');
+            appendToConsole(scannerType, `    Severity: ${vuln.severity.toUpperCase()}`, severityClass);
+            appendToConsole(scannerType, `    Description: ${vuln.description}`, 'info');
+            if (vuln.location) {
+                appendToConsole(scannerType, `    Location: ${vuln.location}`, 'info');
+            }
+            if (vuln.recommendation) {
+                appendToConsole(scannerType, `    Recommendation: ${vuln.recommendation}`, 'success');
+            }
+        });
+    } 
+    // Display raw results if present
+    else if (data.results) {
+        appendToConsole(scannerType, '\n[RESULTS]\n', 'info');
+        appendToConsole(scannerType, data.results, 'info');
+    } 
+    // Display raw output if present
+    else if (data.raw_output) {
+        appendToConsole(scannerType, '\n[OUTPUT]\n', 'info');
+        appendToConsole(scannerType, data.raw_output, 'info');
+    } 
+    // No vulnerabilities found
+    else {
+        appendToConsole(scannerType, '\n[INFO] No significant vulnerabilities detected', 'success');
+        appendToConsole(scannerType, '[INFO] Target appears to have proper security controls in place', 'success');
     }
+    
+    appendToConsole(scannerType, '\n' + '═'.repeat(60), 'info');
+    appendToConsole(scannerType, '[COMPLETE] Scan finished\n', 'success');
 }
 
-// Allow Enter key to trigger scan
-document.getElementById('target').addEventListener('keypress', function(event) {
-    if (event.key === 'Enter') {
-        startScan();
+function getSeverityClass(severity) {
+    const severityLower = severity.toLowerCase();
+    if (severityLower === 'critical' || severityLower === 'high') return 'error';
+    if (severityLower === 'medium') return 'warning';
+    if (severityLower === 'low') return 'info';
+    return 'info';
+}
+
+// ========================================
+// CONSOLE OUTPUT UTILITIES
+// ========================================
+
+function appendToConsole(scannerType, text, type = 'info') {
+    const outputElement = document.getElementById(`${scannerType}-output`);
+    const line = document.createElement('span');
+    
+    switch(type) {
+        case 'success':
+            line.className = 'console-success';
+            break;
+        case 'warning':
+            line.className = 'console-warning';
+            break;
+        case 'error':
+            line.className = 'console-error';
+            break;
+        case 'info':
+            line.className = 'console-info';
+            break;
+        default:
+            line.className = 'console-info';
     }
-});"
+    
+    line.textContent = text + '\n';
+    outputElement.appendChild(line);
+    
+    // Auto-scroll to bottom
+    outputElement.scrollTop = outputElement.scrollHeight;
+}
+
+function clearResults(scannerType) {
+    const outputElement = document.getElementById(`${scannerType}-output`);
+    outputElement.innerHTML = '<span class=\"console-prompt\">[READY]</span> Awaiting scan execution...';
+    
+    // Hide progress if visible
+    const progressElement = document.getElementById(`${scannerType}-progress`);
+    progressElement.classList.add('hidden');
+}
+
+// ========================================
+// INITIALIZATION
+// ========================================
+
+document.addEventListener('DOMContentLoaded', () => {
+    console.log('%c[RAVEN SCANNER]', 'color: #00d9ff; font-size: 16px; font-weight: bold;');
+    console.log('%cSecurity Assessment Platform Initialized', 'color: #b8c5d6; font-size: 12px;');
+    console.log('%c━'.repeat(50), 'color: #2a3555;');
+    
+    initializeScannerNavigation();
+    
+    // Simulate system status check
+    setTimeout(() => {
+        console.log('%c[STATUS]', 'color: #00ff88;', 'All scanner modules loaded');
+        console.log('%c[READY]', 'color: #00ff88;', 'System operational');
+    }, 500);
+});
+
+// ========================================
+// KEYBOARD SHORTCUTS
+// ========================================
+
+document.addEventListener('keydown', (e) => {
+    // Ctrl + Enter to execute scan in active panel
+    if (e.ctrlKey && e.key === 'Enter') {
+        const activePanel = document.querySelector('.scanner-panel.active');
+        if (activePanel) {
+            const scannerType = activePanel.id.replace('-panel', '');
+            runScan(scannerType);
+        }
+    }
+});
+
+// ========================================
+// UTILITY FUNCTIONS
+// ========================================
+
+function formatTimestamp() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ` +
+           `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+}
+
+function sanitizeInput(input) {
+    return input.replace(/[<>'\"]/g, '');
+}
+
+// Export functions for inline onclick handlers
+window.runScan = runScan;
+window.clearResults = clearResults;"
 
 frontend\www\index.html="<!DOCTYPE html>
 <html lang=\"en\">
 <head>
     <meta charset=\"UTF-8\">
     <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">
-    <title>BlackFlag Security Scanner</title>
-    <link rel=\"stylesheet\" href=\"style.css\">
+    <title>Raven Scanner | Security Assessment Platform</title>
+    <link rel=\"stylesheet\" href=\"styles.css\">
 </head>
 <body>
-    <div class=\"container\">
-        <header>
-            <h1>🏴‍☠️ BlackFlag Security Scanner</h1>
-            <p>Network Reconnaissance Tool</p>
-        </header>
-
-        <div class=\"scan-panel\">
-            <h2>Target Configuration</h2>
-            
-            <div class=\"form-group\">
-                <label for=\"target\">Target:</label>
-                <input type=\"text\" id=\"target\" value=\"target-machine\" placeholder=\"hostname or IP\">
+    <!-- Navigation Bar -->
+    <nav class=\"navbar\">
+        <div class=\"nav-container\">
+            <div class=\"nav-brand\">
+                <img src=\"https://cdn-icons-png.flaticon.com/512/5024/5024150.png\" alt=\"Raven Scanner Logo\" class=\"logo\">
+                <span class=\"brand-text\">RAVEN SCANNER</span>
             </div>
-
-            <div class=\"form-group\">
-                <label for=\"scanType\">Scan Type:</label>
-                <select id=\"scanType\">
-                    <option value=\"quick\">Quick Scan (Fast)</option>
-                    <option value=\"full\">Full Scan (All Ports)</option>
-                    <option value=\"vuln\">Vulnerability Scan</option>
-                </select>
+            <div class=\"nav-status\">
+                <span class=\"status-indicator\"></span>
+                <span class=\"status-text\">System Operational</span>
             </div>
-
-            <button id=\"scanBtn\" onclick=\"startScan()\">🔍 Start Scan</button>
-            <button id=\"statusBtn\" onclick=\"checkStatus()\">📊 Check Backend Status</button>
         </div>
+    </nav>
 
-        <div class=\"results-panel\">
-            <h2>Scan Results</h2>
-            <div id=\"loading\" class=\"loading hidden\">
-                <div class=\"spinner\"></div>
-                <p>Scanning target... This may take a few minutes.</p>
+    <!-- Main Container -->
+    <div class=\"main-container\">
+        <!-- Sidebar Navigation -->
+        <aside class=\"sidebar\">
+            <div class=\"sidebar-header\">
+                <h3>Scanner Modules</h3>
+                <div class=\"divider\"></div>
             </div>
-            <pre id=\"results\">No scan results yet. Click \"Start Scan\" to begin.</pre>
-        </div>
+            <ul class=\"scanner-list\">
+                <li class=\"scanner-item active\" data-scanner=\"nmap\">
+                    <div class=\"scanner-icon\">[ N ]</div>
+                    <span>Nmap Scan</span>
+                </li>
+                <li class=\"scanner-item\" data-scanner=\"nikto\">
+                    <div class=\"scanner-icon\">[ W ]</div>
+                    <span>Nikto Scanner</span>
+                </li>
+                <li class=\"scanner-item\" data-scanner=\"sqlmap\">
+                    <div class=\"scanner-icon\">[ S ]</div>
+                    <span>SQLMap Scanner</span>
+                </li>
+                <li class=\"scanner-item\" data-scanner=\"xss\">
+                    <div class=\"scanner-icon\">[ X ]</div>
+                    <span>XSS Tester</span>
+                </li>
+                <li class=\"scanner-item\" data-scanner=\"directory\">
+                    <div class=\"scanner-icon\">[ D ]</div>
+                    <span>Directory Scanner</span>
+                </li>
+                <li class=\"scanner-item\" data-scanner=\"header\">
+                    <div class=\"scanner-icon\">[ H ]</div>
+                    <span>Header Checker</span>
+                </li>
+                <li class=\"scanner-item\" data-scanner=\"source\">
+                    <div class=\"scanner-icon\">[ C ]</div>
+                    <span>Source Analyzer</span>
+                </li>
+                <li class=\"scanner-item\" data-scanner=\"config\">
+                    <div class=\"scanner-icon\">[ F ]</div>
+                    <span>Config Checker</span>
+                </li>
+            </ul>
+        </aside>
 
-        <footer>
-            <p>⚠️ For educational purposes only. Only scan systems you have permission to test.</p>
-        </footer>
+        <!-- Main Content Area -->
+        <main class=\"content-area\">
+            <!-- Nmap Scanner -->
+            <div class=\"scanner-panel active\" id=\"nmap-panel\">
+                <div class=\"panel-header\">
+                    <h2>Network Mapper - Port Scanner</h2>
+                    <p class=\"panel-description\">Advanced port scanning and network discovery using Nmap</p>
+                </div>
+
+                <div class=\"input-section\">
+                    <div class=\"input-group\">
+                        <label for=\"nmap-target\">Target Host</label>
+                        <input type=\"text\" id=\"nmap-target\" placeholder=\"192.168.1.1 or example.com\" class=\"input-field\">
+                    </div>
+                    <div class=\"input-group\">
+                        <label for=\"nmap-scan-type\">Scan Type</label>
+                        <select id=\"nmap-scan-type\" class=\"select-field\">
+                            <option value=\"quick\">Quick Scan (-F)</option>
+                            <option value=\"full\">Full Port Scan (-p-)</option>
+                            <option value=\"vuln\">Vulnerability Scan (-sV -sC)</option>
+                        </select>
+                    </div>
+                    <button class=\"scan-button\" onclick=\"runScan('nmap')\">
+                        <span class=\"button-icon\">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class=\"progress-section hidden\" id=\"nmap-progress\">
+                    <div class=\"progress-bar\">
+                        <div class=\"progress-fill\"></div>
+                    </div>
+                    <p class=\"progress-text\">Scanning in progress...</p>
+                </div>
+
+                <div class=\"results-section\">
+                    <div class=\"results-header\">
+                        <span>Scan Results</span>
+                        <button class=\"clear-button\" onclick=\"clearResults('nmap')\">Clear</button>
+                    </div>
+                    <div class=\"console-output\" id=\"nmap-output\">
+                        <span class=\"console-prompt\">[READY]</span> Awaiting scan execution...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Nikto Scanner -->
+            <div class=\"scanner-panel\" id=\"nikto-panel\">
+                <div class=\"panel-header\">
+                    <h2>Nikto - Web Vulnerability Scanner</h2>
+                    <p class=\"panel-description\">Comprehensive web server and application vulnerability assessment</p>
+                </div>
+
+                <div class=\"input-section\">
+                    <div class=\"input-group\">
+                        <label for=\"nikto-target\">Target URL</label>
+                        <input type=\"text\" id=\"nikto-target\" placeholder=\"http://target.com\" class=\"input-field\">
+                    </div>
+                    <button class=\"scan-button\" onclick=\"runScan('nikto')\">
+                        <span class=\"button-icon\">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class=\"progress-section hidden\" id=\"nikto-progress\">
+                    <div class=\"progress-bar\">
+                        <div class=\"progress-fill\"></div>
+                    </div>
+                    <p class=\"progress-text\">Analyzing web vulnerabilities...</p>
+                </div>
+
+                <div class=\"results-section\">
+                    <div class=\"results-header\">
+                        <span>Scan Results</span>
+                        <button class=\"clear-button\" onclick=\"clearResults('nikto')\">Clear</button>
+                    </div>
+                    <div class=\"console-output\" id=\"nikto-output\">
+                        <span class=\"console-prompt\">[READY]</span> Awaiting scan execution...
+                    </div>
+                </div>
+            </div>
+
+            <!-- SQLMap Scanner -->
+            <div class=\"scanner-panel\" id=\"sqlmap-panel\">
+                <div class=\"panel-header\">
+                    <h2>SQLMap - SQL Injection Detector</h2>
+                    <p class=\"panel-description\">Automated SQL injection vulnerability detection and exploitation</p>
+                </div>
+
+                <div class=\"input-section\">
+                    <div class=\"input-group\">
+                        <label for=\"sqlmap-target\">Target URL</label>
+                        <input type=\"text\" id=\"sqlmap-target\" placeholder=\"http://target.com/page?id=1\" class=\"input-field\">
+                    </div>
+                    <div class=\"input-group\">
+                        <label for=\"sqlmap-urls\">Test Paths (comma-separated)</label>
+                        <input type=\"text\" id=\"sqlmap-urls\" placeholder=\"/login.php, /search.php\" class=\"input-field\">
+                    </div>
+                    <button class=\"scan-button\" onclick=\"runScan('sqlmap')\">
+                        <span class=\"button-icon\">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class=\"progress-section hidden\" id=\"sqlmap-progress\">
+                    <div class=\"progress-bar\">
+                        <div class=\"progress-fill\"></div>
+                    </div>
+                    <p class=\"progress-text\">Testing SQL injection points...</p>
+                </div>
+
+                <div class=\"results-section\">
+                    <div class=\"results-header\">
+                        <span>Scan Results</span>
+                        <button class=\"clear-button\" onclick=\"clearResults('sqlmap')\">Clear</button>
+                    </div>
+                    <div class=\"console-output\" id=\"sqlmap-output\">
+                        <span class=\"console-prompt\">[READY]</span> Awaiting scan execution...
+                    </div>
+                </div>
+            </div>
+
+            <!-- XSS Tester -->
+            <div class=\"scanner-panel\" id=\"xss-panel\">
+                <div class=\"panel-header\">
+                    <h2>XSS Tester - Cross-Site Scripting Detector</h2>
+                    <p class=\"panel-description\">Reflected and stored XSS vulnerability identification</p>
+                </div>
+
+                <div class=\"input-section\">
+                    <div class=\"input-group\">
+                        <label for=\"xss-target\">Target URL</label>
+                        <input type=\"text\" id=\"xss-target\" placeholder=\"http://target.com\" class=\"input-field\">
+                    </div>
+                    <div class=\"checkbox-group\">
+                        <input type=\"checkbox\" id=\"xss-forms\" checked>
+                        <label for=\"xss-forms\">Test Form Inputs</label>
+                    </div>
+                    <button class=\"scan-button\" onclick=\"runScan('xss')\">
+                        <span class=\"button-icon\">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class=\"progress-section hidden\" id=\"xss-progress\">
+                    <div class=\"progress-bar\">
+                        <div class=\"progress-fill\"></div>
+                    </div>
+                    <p class=\"progress-text\">Testing XSS vectors...</p>
+                </div>
+
+                <div class=\"results-section\">
+                    <div class=\"results-header\">
+                        <span>Scan Results</span>
+                        <button class=\"clear-button\" onclick=\"clearResults('xss')\">Clear</button>
+                    </div>
+                    <div class=\"console-output\" id=\"xss-output\">
+                        <span class=\"console-prompt\">[READY]</span> Awaiting scan execution...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Directory Scanner -->
+            <div class=\"scanner-panel\" id=\"directory-panel\">
+                <div class=\"panel-header\">
+                    <h2>Directory Scanner - Path Enumeration</h2>
+                    <p class=\"panel-description\">Discover hidden directories and files on target web servers</p>
+                </div>
+
+                <div class=\"input-section\">
+                    <div class=\"input-group\">
+                        <label for=\"directory-target\">Target URL</label>
+                        <input type=\"text\" id=\"directory-target\" placeholder=\"http://target.com\" class=\"input-field\">
+                    </div>
+                    <div class=\"input-group\">
+                        <label for=\"directory-wordlist\">Wordlist</label>
+                        <select id=\"directory-wordlist\" class=\"select-field\">
+                            <option value=\"common\">Common Paths</option>
+                            <option value=\"medium\">Medium (Extended)</option>
+                            <option value=\"large\">Large (Comprehensive)</option>
+                        </select>
+                    </div>
+                    <button class=\"scan-button\" onclick=\"runScan('directory')\">
+                        <span class=\"button-icon\">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class=\"progress-section hidden\" id=\"directory-progress\">
+                    <div class=\"progress-bar\">
+                        <div class=\"progress-fill\"></div>
+                    </div>
+                    <p class=\"progress-text\">Enumerating directories...</p>
+                </div>
+
+                <div class=\"results-section\">
+                    <div class=\"results-header\">
+                        <span>Scan Results</span>
+                        <button class=\"clear-button\" onclick=\"clearResults('directory')\">Clear</button>
+                    </div>
+                    <div class=\"console-output\" id=\"directory-output\">
+                        <span class=\"console-prompt\">[READY]</span> Awaiting scan execution...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Header Checker -->
+            <div class=\"scanner-panel\" id=\"header-panel\">
+                <div class=\"panel-header\">
+                    <h2>Security Header Checker</h2>
+                    <p class=\"panel-description\">Analyze HTTP security headers and identify misconfigurations</p>
+                </div>
+
+                <div class=\"input-section\">
+                    <div class=\"input-group\">
+                        <label for=\"header-target\">Target URL</label>
+                        <input type=\"text\" id=\"header-target\" placeholder=\"http://target.com\" class=\"input-field\">
+                    </div>
+                    <button class=\"scan-button\" onclick=\"runScan('header')\">
+                        <span class=\"button-icon\">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class=\"progress-section hidden\" id=\"header-progress\">
+                    <div class=\"progress-bar\">
+                        <div class=\"progress-fill\"></div>
+                    </div>
+                    <p class=\"progress-text\">Analyzing security headers...</p>
+                </div>
+
+                <div class=\"results-section\">
+                    <div class=\"results-header\">
+                        <span>Scan Results</span>
+                        <button class=\"clear-button\" onclick=\"clearResults('header')\">Clear</button>
+                    </div>
+                    <div class=\"console-output\" id=\"header-output\">
+                        <span class=\"console-prompt\">[READY]</span> Awaiting scan execution...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Source Analyzer -->
+            <div class=\"scanner-panel\" id=\"source-panel\">
+                <div class=\"panel-header\">
+                    <h2>Source Code Analyzer</h2>
+                    <p class=\"panel-description\">Extract sensitive information from HTML source code</p>
+                </div>
+
+                <div class=\"input-section\">
+                    <div class=\"input-group\">
+                        <label for=\"source-target\">Target URL</label>
+                        <input type=\"text\" id=\"source-target\" placeholder=\"http://target.com\" class=\"input-field\">
+                    </div>
+                    <button class=\"scan-button\" onclick=\"runScan('source')\">
+                        <span class=\"button-icon\">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class=\"progress-section hidden\" id=\"source-progress\">
+                    <div class=\"progress-bar\">
+                        <div class=\"progress-fill\"></div>
+                    </div>
+                    <p class=\"progress-text\">Analyzing source code...</p>
+                </div>
+
+                <div class=\"results-section\">
+                    <div class=\"results-header\">
+                        <span>Scan Results</span>
+                        <button class=\"clear-button\" onclick=\"clearResults('source')\">Clear</button>
+                    </div>
+                    <div class=\"console-output\" id=\"source-output\">
+                        <span class=\"console-prompt\">[READY]</span> Awaiting scan execution...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Config Checker -->
+            <div class=\"scanner-panel\" id=\"config-panel\">
+                <div class=\"panel-header\">
+                    <h2>Configuration File Checker</h2>
+                    <p class=\"panel-description\">Detect exposed configuration files and sensitive data</p>
+                </div>
+
+                <div class=\"input-section\">
+                    <div class=\"input-group\">
+                        <label for=\"config-target\">Target URL</label>
+                        <input type=\"text\" id=\"config-target\" placeholder=\"http://target.com\" class=\"input-field\">
+                    </div>
+                    <div class=\"input-group\">
+                        <label for=\"config-files\">Custom Files (comma-separated, optional)</label>
+                        <input type=\"text\" id=\"config-files\" placeholder=\".env, config.php, wp-config.php\" class=\"input-field\">
+                    </div>
+                    <button class=\"scan-button\" onclick=\"runScan('config')\">
+                        <span class=\"button-icon\">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class=\"progress-section hidden\" id=\"config-progress\">
+                    <div class=\"progress-bar\">
+                        <div class=\"progress-fill\"></div>
+                    </div>
+                    <p class=\"progress-text\">Checking configuration files...</p>
+                </div>
+
+                <div class=\"results-section\">
+                    <div class=\"results-header\">
+                        <span>Scan Results</span>
+                        <button class=\"clear-button\" onclick=\"clearResults('config')\">Clear</button>
+                    </div>
+                    <div class=\"console-output\" id=\"config-output\">
+                        <span class=\"console-prompt\">[READY]</span> Awaiting scan execution...
+                    </div>
+                </div>
+            </div>
+        </main>
     </div>
 
     <script src=\"app.js\"></script>
 </body>
 </html>"
 
-frontend\www\style.css="* {
+frontend\www\styles.css="/* ========================================
+   RAVEN SCANNER - PROFESSIONAL DARK THEME
+   ======================================== */
+
+/* Reset & Base Styles */
+* {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
 }
 
-body {
-    font-family: 'Courier New', monospace;
-    background: linear-gradient(135deg, #1e1e1e 0%, #2d2d2d 100%);
-    color: #00ff00;
-    min-height: 100vh;
-    padding: 20px;
+:root {
+    /* Color Palette */
+    --bg-primary: #0a0e27;
+    --bg-secondary: #141b33;
+    --bg-tertiary: #1e2740;
+    --accent-primary: #00d9ff;
+    --accent-secondary: #7b68ee;
+    --text-primary: #ffffff;
+    --text-secondary: #b8c5d6;
+    --text-muted: #6b7a94;
+    --success: #00ff88;
+    --warning: #ffaa00;
+    --danger: #ff4757;
+    --border-color: #2a3555;
+    
+    /* Spacing */
+    --spacing-xs: 0.5rem;
+    --spacing-sm: 1rem;
+    --spacing-md: 1.5rem;
+    --spacing-lg: 2rem;
+    --spacing-xl: 3rem;
+    
+    /* Border Radius */
+    --radius-sm: 0.5rem;
+    --radius-md: 0.75rem;
+    --radius-lg: 1rem;
+    
+    /* Transitions */
+    --transition-fast: 0.2s ease;
+    --transition-medium: 0.3s ease;
+    --transition-slow: 0.5s ease;
 }
 
-.container {
-    max-width: 1200px;
+body {
+    font-family: 'Courier New', Courier, monospace;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    line-height: 1.6;
+    overflow-x: hidden;
+}
+
+/* Hide Scrollbar but Keep Functionality */
+::-webkit-scrollbar {
+    width: 0px;
+    height: 0px;
+}
+
+* {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+/* ========================================
+   NAVIGATION BAR
+   ======================================== */
+
+.navbar {
+    background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-tertiary) 100%);
+    border-bottom: 2px solid var(--border-color);
+    padding: var(--spacing-sm) var(--spacing-md);
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    backdrop-filter: blur(10px);
+}
+
+.nav-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.nav-brand {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+}
+
+.logo {
+    width: 40px;
+    height: 40px;
+    filter: brightness(0) invert(1);
+    transition: transform var(--transition-fast);
+}
+
+.logo:hover {
+    transform: rotate(10deg) scale(1.1);
+}
+
+.brand-text {
+    font-size: 1.5rem;
+    font-weight: bold;
+    letter-spacing: 0.1em;
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+.nav-status {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    background: var(--bg-primary);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+}
+
+.status-indicator {
+    width: 10px;
+    height: 10px;
+    background: var(--success);
+    border-radius: 50%;
+    animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+        box-shadow: 0 0 10px var(--success);
+    }
+    50% {
+        opacity: 0.6;
+        box-shadow: 0 0 20px var(--success);
+    }
+}
+
+.status-text {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+}
+
+/* ========================================
+   MAIN CONTAINER
+   ======================================== */
+
+.main-container {
+    display: flex;
+    min-height: calc(100vh - 80px);
+    max-width: 1400px;
     margin: 0 auto;
 }
 
-header {
-    text-align: center;
-    padding: 30px;
-    background: rgba(0, 0, 0, 0.5);
-    border: 2px solid #00ff00;
-    border-radius: 10px;
-    margin-bottom: 30px;
+/* ========================================
+   SIDEBAR
+   ======================================== */
+
+.sidebar {
+    width: 280px;
+    background: var(--bg-secondary);
+    border-right: 2px solid var(--border-color);
+    padding: var(--spacing-md);
+    transition: transform var(--transition-medium);
 }
 
-header h1 {
-    font-size: 2.5em;
-    text-shadow: 0 0 10px #00ff00;
+.sidebar-header h3 {
+    font-size: 1rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    margin-bottom: var(--spacing-sm);
 }
 
-header p {
-    color: #00cc00;
-    margin-top: 10px;
+.divider {
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent-primary), transparent);
+    margin-bottom: var(--spacing-md);
 }
 
-.scan-panel, .results-panel {
-    background: rgba(0, 0, 0, 0.7);
-    border: 2px solid #00ff00;
-    border-radius: 10px;
-    padding: 25px;
-    margin-bottom: 20px;
+.scanner-list {
+    list-style: none;
 }
 
-.scan-panel h2, .results-panel h2 {
-    color: #00ff00;
-    margin-bottom: 20px;
-    font-size: 1.5em;
-}
-
-.form-group {
-    margin-bottom: 20px;
-}
-
-.form-group label {
-    display: block;
-    margin-bottom: 8px;
-    color: #00cc00;
-}
-
-.form-group input,
-.form-group select {
-    width: 100%;
-    padding: 12px;
-    background: #000;
-    border: 1px solid #00ff00;
-    color: #00ff00;
-    font-family: 'Courier New', monospace;
-    font-size: 1em;
-    border-radius: 5px;
-}
-
-button {
-    background: #003300;
-    color: #00ff00;
-    border: 2px solid #00ff00;
-    padding: 15px 30px;
-    font-size: 1.1em;
-    font-family: 'Courier New', monospace;
+.scanner-item {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm);
+    margin-bottom: var(--spacing-xs);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
     cursor: pointer;
-    border-radius: 5px;
-    margin-right: 10px;
-    transition: all 0.3s;
+    transition: all var(--transition-fast);
+    position: relative;
+    overflow: hidden;
 }
 
-button:hover {
-    background: #00ff00;
-    color: #000;
-    box-shadow: 0 0 20px #00ff00;
+.scanner-item::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 3px;
+    height: 100%;
+    background: var(--accent-primary);
+    transform: scaleY(0);
+    transition: transform var(--transition-fast);
 }
 
-button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+.scanner-item:hover {
+    background: var(--bg-primary);
+    border-color: var(--accent-primary);
+    transform: translateX(5px);
 }
 
-#results {
-    background: #000;
-    color: #00ff00;
-    padding: 20px;
-    border-radius: 5px;
-    overflow-x: auto;
-    min-height: 200px;
-    font-size: 0.9em;
-    line-height: 1.6;
+.scanner-item:hover::before {
+    transform: scaleY(1);
 }
 
-.loading {
-    text-align: center;
-    padding: 40px;
+.scanner-item.active {
+    background: linear-gradient(135deg, rgba(0, 217, 255, 0.1), rgba(123, 104, 238, 0.1));
+    border-color: var(--accent-primary);
 }
 
-.loading.hidden {
+.scanner-item.active::before {
+    transform: scaleY(1);
+}
+
+.scanner-icon {
+    font-size: 1rem;
+    color: var(--accent-primary);
+    font-weight: bold;
+}
+
+.scanner-item span {
+    color: var(--text-primary);
+    font-size: 0.9rem;
+}
+
+/* ========================================
+   CONTENT AREA
+   ======================================== */
+
+.content-area {
+    flex: 1;
+    padding: var(--spacing-lg);
+    background: var(--bg-primary);
+}
+
+.scanner-panel {
+    display: none;
+    animation: fadeIn var(--transition-medium);
+}
+
+.scanner-panel.active {
+    display: block;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.panel-header {
+    margin-bottom: var(--spacing-lg);
+}
+
+.panel-header h2 {
+    font-size: 1.8rem;
+    color: var(--text-primary);
+    margin-bottom: var(--spacing-xs);
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+}
+
+.panel-description {
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+}
+
+/* ========================================
+   INPUT SECTION
+   ======================================== */
+
+.input-section {
+    background: var(--bg-secondary);
+    padding: var(--spacing-md);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-color);
+    margin-bottom: var(--spacing-lg);
+}
+
+.input-group {
+    margin-bottom: var(--spacing-md);
+}
+
+.input-group label {
+    display: block;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    margin-bottom: var(--spacing-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.input-field,
+.select-field {
+    width: 100%;
+    padding: var(--spacing-sm);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.95rem;
+    transition: all var(--transition-fast);
+}
+
+.input-field:focus,
+.select-field:focus {
+    outline: none;
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 0 3px rgba(0, 217, 255, 0.1);
+}
+
+.input-field::placeholder {
+    color: var(--text-muted);
+}
+
+.checkbox-group {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    margin-bottom: var(--spacing-md);
+}
+
+.checkbox-group input[type=\"checkbox\"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent-primary);
+    cursor: pointer;
+}
+
+.checkbox-group label {
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 0.9rem;
+}
+
+.scan-button {
+    width: 100%;
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+    border: none;
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-xs);
+    transition: all var(--transition-fast);
+    position: relative;
+    overflow: hidden;
+}
+
+.scan-button::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: width var(--transition-medium), height var(--transition-medium);
+}
+
+.scan-button:hover::before {
+    width: 300px;
+    height: 300px;
+}
+
+.scan-button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(0, 217, 255, 0.3);
+}
+
+.scan-button:active {
+    transform: translateY(0);
+}
+
+.button-icon {
+    font-size: 1.2rem;
+}
+
+/* ========================================
+   PROGRESS SECTION
+   ======================================== */
+
+.progress-section {
+    margin-bottom: var(--spacing-lg);
+    padding: var(--spacing-md);
+    background: var(--bg-secondary);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-color);
+}
+
+.progress-section.hidden {
     display: none;
 }
 
-.spinner {
-    border: 4px solid rgba(0, 255, 0, 0.1);
-    border-top: 4px solid #00ff00;
-    border-radius: 50%;
-    width: 50px;
-    height: 50px;
-    animation: spin 1s linear infinite;
-    margin: 0 auto 20px;
+.progress-bar {
+    width: 100%;
+    height: 8px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    margin-bottom: var(--spacing-sm);
 }
 
-@keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+.progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
+    border-radius: var(--radius-sm);
+    animation: progress 2s infinite;
+    width: 0;
 }
 
-footer {
+@keyframes progress {
+    0% {
+        width: 0%;
+    }
+    50% {
+        width: 70%;
+    }
+    100% {
+        width: 100%;
+    }
+}
+
+.progress-text {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
     text-align: center;
-    padding: 20px;
-    color: #ff6600;
-    background: rgba(0, 0, 0, 0.5);
-    border: 2px solid #ff6600;
-    border-radius: 10px;
+    animation: blink 1.5s infinite;
+}
+
+@keyframes blink {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.5;
+    }
+}
+
+/* ========================================
+   RESULTS SECTION
+   ======================================== */
+
+.results-section {
+    background: var(--bg-secondary);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-color);
+    overflow: hidden;
+}
+
+.results-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: var(--bg-tertiary);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.results-header span {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+
+.clear-button {
+    padding: 0.4rem 0.8rem;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.clear-button:hover {
+    background: var(--danger);
+    color: var(--text-primary);
+    border-color: var(--danger);
+}
+
+.console-output {
+    padding: var(--spacing-md);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.875rem;
+    line-height: 1.8;
+    min-height: 300px;
+    max-height: 500px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.console-prompt {
+    color: var(--accent-primary);
+    font-weight: bold;
+}
+
+.console-success {
+    color: var(--success);
+}
+
+.console-warning {
+    color: var(--warning);
+}
+
+.console-error {
+    color: var(--danger);
+}
+
+.console-info {
+    color: var(--accent-secondary);
+}
+
+/* ========================================
+   RESPONSIVE DESIGN
+   ======================================== */
+
+@media (max-width: 1024px) {
+    .sidebar {
+        width: 240px;
+    }
+    
+    .content-area {
+        padding: var(--spacing-md);
+    }
+}
+
+@media (max-width: 768px) {
+    .main-container {
+        flex-direction: column;
+    }
+    
+    .sidebar {
+        width: 100%;
+        border-right: none;
+        border-bottom: 2px solid var(--border-color);
+    }
+    
+    .scanner-list {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: var(--spacing-xs);
+    }
+    
+    .scanner-item {
+        padding: var(--spacing-xs);
+    }
+    
+    .scanner-item span {
+        font-size: 0.8rem;
+    }
+    
+    .brand-text {
+        font-size: 1.2rem;
+    }
+    
+    .panel-header h2 {
+        font-size: 1.4rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .nav-container {
+        flex-direction: column;
+        gap: var(--spacing-sm);
+        text-align: center;
+    }
+    
+    .scanner-list {
+        grid-template-columns: 1fr;
+    }
+    
+    .content-area {
+        padding: var(--spacing-sm);
+    }
+    
+    .input-section {
+        padding: var(--spacing-sm);
+    }
+}
+
+/* ========================================
+   UTILITY CLASSES
+   ======================================== */
+
+.hidden {
+    display: none !important;
+}
+
+.text-center {
+    text-align: center;
+}
+
+.mt-1 {
+    margin-top: var(--spacing-sm);
+}
+
+.mb-1 {
+    margin-bottom: var(--spacing-sm);
+}
+
+/* ========================================
+   CUSTOM ANIMATIONS
+   ======================================== */
+
+@keyframes slideInRight {
+    from {
+        transform: translateX(100%);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+@keyframes slideInLeft {
+    from {
+        transform: translateX(-100%);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+/* Smooth Scrolling */
+html {
+    scroll-behavior: smooth;
+}
+
+/* Selection Color */
+::selection {
+    background: rgba(0, 217, 255, 0.3);
+    color: var(--text-primary);
 }"
 
 target\Dockerfile="FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# Install services and PHP
 RUN apt-get update && apt-get install -y \
     apache2 \
+    php \
+    libapache2-mod-php \
+    php-mysql \
     openssh-server \
     mysql-server \
     vsftpd \
+    wget \
+    unzip \
     && rm -rf /var/lib/apt/lists/*
 
-# Configure SSH
-RUN mkdir /var/run/sshd
-RUN echo 'root:hacker123' | chpasswd
-RUN sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config
 
 # Configure FTP
 RUN echo \"local_enable=YES\" >> /etc/vsftpd.conf
@@ -1496,15 +3450,59 @@ RUN echo \"write_enable=YES\" >> /etc/vsftpd.conf
 RUN echo \"listen=YES\" >> /etc/vsftpd.conf
 RUN echo \"listen_ipv6=NO\" >> /etc/vsftpd.conf
 
+# Configure SSH
+RUN mkdir /var/run/sshd
+RUN echo 'root:hacker123' | chpasswd
+RUN sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config
+
 # Create web page
 RUN echo \"<h1>Target Machine - Vulnerable Web Server</h1><p>This is a test target for security scanning.</p>\" > /var/www/html/index.html
+# Enable directory listing vulnerability
+RUN echo '<Directory /var/www/html/>' >> /etc/apache2/apache2.conf && \
+    echo '    Options +Indexes +FollowSymLinks' >> /etc/apache2/apache2.conf && \
+    echo '    AllowOverride All' >> /etc/apache2/apache2.conf && \
+    echo '    Require all granted' >> /etc/apache2/apache2.conf && \
+    echo '</Directory>' >> /etc/apache2/apache2.conf
 
-EXPOSE 80 22 3306 21
+# Remove security headers
+RUN a2dismod headers || true
 
+EXPOSE 80 22 3306 21 335 336 5672
 COPY start.sh /start.sh
+COPY init-db.sql /init-db.sql
+COPY www/ /var/www/html/
 RUN chmod +x /start.sh
+# Initialize MySQL database
+RUN service mysql start && \
+    mysql < /init-db.sql && \
+    service mysql stop
 
-CMD [\"/start.sh\"]"
+CMD [\"/start.sh\"]
+
+ "
+
+target\init-db.sql="CREATE DATABASE IF NOT EXISTS vulnapp;
+USE vulnapp;
+
+CREATE TABLE IF NOT EXISTS users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(50) NOT NULL,
+    password VARCHAR(50) NOT NULL,
+    email VARCHAR(100) NOT NULL
+);
+
+INSERT INTO users (username, password, email) VALUES
+('admin', 'admin123', 'admin@vulnapp.local'),
+('john', 'password', 'john@example.com'),
+('alice', 'qwerty123', 'alice@test.com'),
+('bob', 'letmein', 'bob@company.com');
+
+CREATE TABLE IF NOT EXISTS comments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100),
+    message TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);"
 
 target\start.sh="#!/bin/bash
 
@@ -1524,6 +3522,278 @@ echo \"===================================\"
 
 tail -f /dev/null"
 
+target\www\.env="# PRODUCTION CREDENTIALS - DO NOT COMMIT!
+DB_HOST=localhost
+DB_USER=root
+DB_PASS=
+DB_NAME=vulnapp
+
+# API Keys
+AWS_ACCESS_KEY=AKIAIOSFODNN7EXAMPLE
+AWS_SECRET_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+
+# Admin Credentials
+ADMIN_USER=admin
+ADMIN_PASS=admin123
+
+# Session Secret
+SESSION_SECRET=super_secret_key_12345"
+
+target\www\admin.php="<?php
+require 'config.php';
+$res = $mysqli->query(\"SELECT username, password, email FROM users\");
+?>
+<!doctype html>
+<html><head><title>Admin</title></head><body>
+<h2>Admin - user list (plaintext passwords)</h2>
+<table border=\"1\">
+<tr><th>user</th><th>password</th><th>email</th></tr>
+<?php while($r = $res->fetch_assoc()): ?>
+  <tr>
+    <td><?php echo htmlspecialchars($r['username']); ?></td>
+    <td><?php echo htmlspecialchars($r['password']); ?></td>
+    <td><?php echo htmlspecialchars($r['email']); ?></td>
+  </tr>
+<?php endwhile; ?>
+</table>
+</body></html>
+"
+
+target\www\cmd.php="<?php
+$out = '';
+if (isset($_GET['ping'])) {
+    $host = $_GET['ping'];
+    // INTENTIONALLY insecure: directly using shell exec on user input
+    $out = shell_exec(\"ping -c 2 \" . escapeshellcmd($host)); // minimal escaping for demo; remove to be more vulnerable
+}
+?>
+<!doctype html>
+<html>
+<head><title>Command Injection Demo</title></head>
+<body>
+  <h2>Ping Host</h2>
+  <form method=\"get\">
+    <input name=\"ping\" value=\"<?php echo isset($_GET['ping']) ? htmlspecialchars($_GET['ping']) : '127.0.0.1'; ?>\" />
+    <input type=\"submit\" value=\"Ping\" />
+  </form>
+
+  <pre><?php echo htmlspecialchars($out); ?></pre>
+  <p>Try payloads like: <code>127.0.0.1; ls -la /</code> (depending on escaping)</p>
+</body>
+</html>
+"
+
+target\www\comments.php="<?php
+require 'config.php';
+
+// Handle form submission
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $name = $_POST['name'] ?? 'Anonymous';
+    $msg = $_POST['message'] ?? '';
+    
+    // INTENTIONALLY VULNERABLE: No sanitization!
+    $stmt = $mysqli->prepare(\"INSERT INTO comments (name, message) VALUES (?, ?)\");
+    $stmt->bind_param('ss', $name, $msg);
+    $stmt->execute();
+}
+
+// Fetch all comments
+$comments = $mysqli->query(\"SELECT * FROM comments ORDER BY created_at DESC\");
+?>
+<!doctype html>
+<html>
+<head><title>User Comments - Stored XSS</title></head>
+<body>
+  <h2>💬 User Comments</h2>
+  
+  <form method=\"post\">
+    <input name=\"name\" placeholder=\"Your name\" required /><br>
+    <textarea name=\"message\" placeholder=\"Your comment\" required rows=\"4\" cols=\"50\"></textarea><br>
+    <input type=\"submit\" value=\"Post Comment\" />
+  </form>
+  
+  <hr>
+  <h3>Recent Comments:</h3>
+  <?php while($c = $comments->fetch_assoc()): ?>
+    <div style=\"border:1px solid #ccc; padding:10px; margin:10px 0;\">
+      <!-- INTENTIONALLY VULNERABLE: Direct output without escaping -->
+      <strong><?php echo $c['name']; ?></strong> - 
+      <small><?php echo $c['created_at']; ?></small><br>
+      <p><?php echo $c['message']; ?></p>
+    </div>
+  <?php endwhile; ?>
+  
+  <p><em>Try payloads like:</em> <code>&lt;script&gt;alert('XSS')&lt;/script&gt;</code></p>
+</body>
+</html>"
+
+target\www\config.php="<?php
+// DB connection (no password for root - for lab only)
+$DB_HOST = 'localhost';
+$DB_USER = 'root';
+$DB_PASS = '';
+$DB_NAME = 'vulnapp';
+
+$mysqli = new mysqli($DB_HOST, $DB_USER, $DB_PASS, $DB_NAME);
+if ($mysqli->connect_errno) {
+    die(\"DB connect error: \" . $mysqli->connect_error);
+}
+?>
+"
+
+target\www\index.php="<?php
+// Remove secure header - intentionally vulnerable!
+?>
+<!doctype html>
+<html>
+  <head><title>Vulnerable Target</title></head>
+  <body>
+    <!-- 
+    TODO: Remove before production!
+    Admin Panel: /admin/
+    Credentials: admin / admin123
+    Database: root / (no password)
+    FTP: ftpuser / ftp123
+    SSH: root / hacker123
+    -->
+    
+    <h1>Vulnerable Web App</h1>
+    <ul>
+      <li><a href=\"sqli.php\">SQL Injection Demo</a></li>
+      <li><a href=\"xss.php\">Reflected XSS Demo</a></li>
+      <li><a href=\"upload.php\">Insecure File Upload Demo</a></li>
+      <li><a href=\"cmd.php\">Command Injection Demo</a></li>
+      <li><a href=\"comments.php\">User Comments (Stored XSS)</a></li>
+      <li><a href=\"admin.php\">Admin (simple)</a></li>
+    </ul>
+    
+    <!-- API Endpoint: /api/users.json -->
+    <!-- Backup files in /backups/ directory -->
+  </body>
+</html>"
+
+target\www\sqli.php="<?php
+require 'config.php';
+
+$q = isset($_GET['q']) ? $_GET['q'] : '';
+
+if ($q !== '') {
+    // INTENTIONALLY insecure: no escaping or prepared statements
+    $sql = \"SELECT id, username, email FROM users WHERE username LIKE '%$q%'\";
+    $res = $mysqli->query($sql);
+}
+?>
+<!doctype html>
+<html>
+<head><title>SQL Injection Demo</title></head>
+<body>
+  <h2>Search users</h2>
+  <form method=\"get\">
+    <input name=\"q\" value=\"<?php echo htmlspecialchars($q); ?>\" />
+    <input type=\"submit\" value=\"Search\" />
+  </form>
+
+  <?php if (!empty($res)): ?>
+    <h3>Results</h3>
+    <ul>
+      <?php while($row = $res->fetch_assoc()): ?>
+        <li><?php echo $row['id'] . ' - ' . htmlspecialchars($row['username']) . ' - ' . htmlspecialchars($row['email']); ?></li>
+      <?php endwhile; ?>
+    </ul>
+  <?php endif; ?>
+  <p>Try payloads like: <code>' OR '1'='1</code> or <code>' UNION SELECT 1,@@version,@@datadir -- </code></p>
+</body>
+</html>
+"
+
+target\www\upload.php="<?php
+$upload_dir = __DIR__ . '/uploads';
+if (!is_dir($upload_dir)) mkdir($upload_dir, 0777, true);
+
+$msg = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_FILES['file'])) {
+    $target = $upload_dir . '/' . basename($_FILES['file']['name']);
+    // INTENTIONALLY minimal checks: allows any file types and overwrites
+    if (move_uploaded_file($_FILES['file']['tmp_name'], $target)) {
+        $msg = \"File uploaded: \" . htmlspecialchars(basename($_FILES['file']['name']));
+    } else {
+        $msg = \"Upload failed\";
+    }
+}
+?>
+<!doctype html>
+<html>
+<head><title>Insecure Upload</title></head>
+<body>
+  <h2>Upload a file</h2>
+  <?php if ($msg): ?><p><?php echo $msg; ?></p><?php endif; ?>
+  <form method=\"post\" enctype=\"multipart/form-data\">
+    <input type=\"file\" name=\"file\" />
+    <input type=\"submit\" value=\"Upload\" />
+  </form>
+  <p>Uploads saved in <code>/var/www/html/uploads</code></p>
+</body>
+</html>
+"
+
+target\www\xss.php="<?php
+$q = isset($_GET['q']) ? $_GET['q'] : '';
+?>
+<!doctype html>
+<html>
+<head><title>Reflected XSS</title></head>
+<body>
+  <h2>Echo</h2>
+  <form method=\"get\">
+    <input name=\"q\" value=\"<?php echo htmlspecialchars($q); ?>\"/>
+    <input type=\"submit\" value=\"Echo\"/>
+  </form>
+
+  <div>
+    <h3>Output</h3>
+    <!-- INTENTIONALLY vulnerable: echoing without escaping in a separate param example -->
+    <p id=\"result\">You said: <?php echo $q; ?></p>
+  </div>
+  <p>Try: <code>&lt;script&gt;alert(1)&lt;/script&gt;</code></p>
+</body>
+</html>
+"
+
+target\www\admin\index.php="<?php
+require '../config.php';
+$res = $mysqli->query(\"SELECT username, password, email FROM users\");
+?>
+<!doctype html>
+<html><head><title>Admin Dashboard</title></head><body>
+<h2>🔒 Admin Dashboard - User Management</h2>
+<!-- Default credentials: admin / admin123 -->
+<table border=\"1\" style=\"width:100%\">
+<tr><th>ID</th><th>Username</th><th>Password (Plaintext)</th><th>Email</th></tr>
+<?php while($r = $res->fetch_assoc()): ?>
+  <tr>
+    <td><?php echo htmlspecialchars($r['id'] ?? 'N/A'); ?></td>
+    <td><?php echo htmlspecialchars($r['username']); ?></td>
+    <td><?php echo htmlspecialchars($r['password']); ?></td>
+    <td><?php echo htmlspecialchars($r['email']); ?></td>
+  </tr>
+<?php endwhile; ?>
+</table>
+</body></html>"
+
+target\www\backups\database_backup.sql="-- Database backup - 2024-01-15
+-- WARNING: Contains sensitive data!
+
+USE vulnapp;
+
+INSERT INTO users VALUES
+(1, 'admin', 'SuperSecretPassword2024!', 'admin@company.internal'),
+(2, 'dbadmin', 'D@tabase_Admin_2024', 'dba@company.internal');
+
+-- Production credentials:
+-- Host: prod-db-01.internal
+-- User: app_user
+-- Pass: Pr0d_P@ssw0rd_2024!"
+
 
 === Directory Tree ===
 
@@ -1531,9 +3801,13 @@ Scanner
     docker-compose.yml
     Extractor.py
     .git
+        COMMIT_EDITMSG
         config
         description
+        FETCH_HEAD
         HEAD
+        index
+        ORIG_HEAD
         hooks
             applypatch-msg.sample
             commit-msg.sample
@@ -1551,23 +3825,192 @@ Scanner
             update.sample
         info
             exclude
+        logs
+            HEAD
+            refs
+                heads
+                    main
+                    webscan
+                remotes
+                    origin
+                        main
+                        webscan
         objects
+            01
+                44acbcb1e4dcc5df248a71a4b8a516d82b7fab
+            05
+                9a3ea6a01b14e0cd9128c7416d4193b299a216
+            0b
+                2aaca868cc1673b4241fe17ef65ce7016450ac
+            0c
+                364d5f392116dacc564e40faa60cf2f72f9e4b
+            11
+                d3569eb5b55c6a38aae5b4a561fbcf8261a0dc
+            14
+                84d64db22908c703d18655ab922ebecff699e0
+            1c
+                321ceea846c0653344f0f49b24f2172d562b6b
+                99a08efe9e2896a7159449abefeac57ca85c6f
+            1d
+                971bb0edfa47190b8ec25546330da2f6fa1793
+            20
+                cb26bbfbeb452d1bde7af93512f32f99620a6a
+            24
+                9dce8665bd1ce881ad6748a7f933a9f3936836
+                da783deee2ebc55c67582b7f0170eadeacbb79
+            2c
+                8c76f5c8b5e22754edbe846d1b9e668ad95a71
+            30
+                080554491b9a8b0e443b521e90a7283ccf54df
+            33
+                4db68e41c8e8d06f230a48fc762abc6f9c1450
+            37
+                70bcb8d0cea8c0083af7b45b39ce845fcf7533
+            39
+                622266d4eb8a5465d597b343c53181bf2fbbf3
+                f16b3f11902ba2a2378d1d22ddc74f01d8ed4a
+            3d
+                8da429be3c31798eca60c830cfd613f3722746
+            40
+                e75ac891013539a394014b9e2fff7d9005f4ed
+            41
+                4aead18eda3318259b5fed714bd93092a93d95
+            43
+                e7fffacb29449c43fd1a875d727cb5df3d0493
+            45
+                f71e19a2b03122df6f4c7a29911dfa2085118e
+            47
+                fb54e5642978932c10460ae66bb06f1f3b7e51
+            4e
+                41b3bbb7cbd244cb0fcf2cde100cf1a524ab1c
+            52
+                21768680b43523228608ad125a1a2ea4ce8552
+            57
+                9303c8469cea0d9fa41f18f1932229a70fbef3
+            59
+                9c289e5ab468203638f9e6ab1dbadc3650cf6e
+            60
+                e212cc8b12d99ada36ea11f64215289b767c6d
+            64
+                abb682e81e969136f7c1b8b80b7b2b196bf68d
+            65
+                1f9993cad4783b0ea35da98dcc70577625da28
+            69
+                7ab7df56388570bc271252b9447995a0654c65
+            87
+                0681d1025fce7483cb9d69c7b9b045d6b02afc
+            90
+                8caa4f7ce05137f9429b17b948bf5e842d0028
+                d7dacc65b06301393a699bb45d98a841554001
+            94
+                7a02fee58ff49df2a7debb17a5cd8fa002727d
+            9d
+                3df7c9da42876531c27963af94d9cbac58fc0d
+            9f
+                82ac3ba62c0c98ad5c19536de3ae1e215c51db
+            a2
+                49c3a5d949066e43f820b89838df53a34206c4
+            a4
+                fd767cd0a51ef1bee4d3eebd0a7278cf5050a3
+            aa
+                f0dcffadcb0386e138b53feb78d45d14790e0e
+            ab
+                af6e1c33cdd8e48c759b296ddab94b728095ed
+            ad
+                5b00622334c361f25d1ca3942efc2cdb6afdfe
+            b6
+                0b6ce6eaf5f2bba183b5c689328e21fe980e6e
+                af945218c4b8ae45421e359a06d0f6482c0cd4
+                c64e6a189d449b2e4f09f0e3cca1d2d62173ec
+            b7
+                4113eef8207bb8ab524a8564a30417bea2f677
+            bf
+                f792ab6afd3decfbeaaf8a540049c3033ff6cf
+            c3
+                aacfd9acd56c01042d03bb4a3d7abb7e0537c3
+            c4
+                bed0a79770feb6bc259e39cb22ebe88fce4bb1
+                fc5f57b0cba01f7eb81866f4b4a56878e455cd
+            c6
+                7d609efef7802ed7d2e59a39016221f45b047c
+            c8
+                0291eb5d7aae071eb3d51e35c51be878f99534
+            cb
+                9e0187526ac854d6abd1e074871b8e2e27e641
+            cd
+                02170244f6f0433c273afa3798964769cf6684
+            ce
+                d9e4bd2052f1917cd4829506f74b28407a7da3
+            d1
+                6b1bc9e29ce99d92d6ede9a6a3db7514b5bbdc
+            d4
+                793b19ba5e5d75fe3f052a67e2521f2a3d4010
+            d7
+                dea9b39f752899f8b7f5e4ecfb8a713b8b4307
+            d8
+                17ef08c389816b825032f571f0d681d560ba94
+                6b0b733883e58ad5c848b7f2b32efa86fec895
+            db
+                7440848c71c6996607c2b105953727a5bbf7a1
+            df
+                61a86898a128b3495a2a3009874eb96fb7c87a
+            ea
+                c2023921d531493d7cea0dfdcd334f941a32f5
+            eb
+                f2b2165ef82a9e179918ff4ea096baee3bdf94
+            ed
+                b989945c1e8d12ed0dc68cf6c3803c54f10456
+            f2
+                c5d175ce38cccb358f59da14a4af391988b17b
+            f7
+                aa6eb409cad09cfe08d8120b7c5137eb839604
             info
             pack
         refs
             heads
+                main
+                webscan
+            remotes
+                origin
+                    main
+                    webscan
             tags
     backend
         app.py
         Dockerfile
         scanner.py
+        scanners
+            config_checker.py
+            directory_scanner.py
+            header_checker.py
+            nikto_scanner.py
+            source_analyzer.py
+            sqlmap_scanner.py
+            xss_tester.py
+            __init__.py
     frontend
         Dockerfile
         nginx.conf
         www
             app.js
             index.html
-            style.css
+            styles.css
     target
         Dockerfile
+        init-db.sql
         start.sh
+        www
+            .env
+            admin.php
+            cmd.php
+            comments.php
+            config.php
+            index.php
+            sqli.php
+            upload.php
+            xss.php
+            admin
+                index.php
+            backups
+                database_backup.sql
+            uploads
