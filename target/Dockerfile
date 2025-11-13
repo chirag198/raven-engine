@@ -41,13 +41,14 @@ RUN a2dismod headers || true
 
 EXPOSE 80 22 3306 21 335 336 5672
 COPY start.sh /start.sh
+RUN sed -i 's/\r$//' /start.sh && chmod +x /start.sh
 COPY init-db.sql /init-db.sql
 COPY www/ /var/www/html/
 RUN chmod +x /start.sh
 # Initialize MySQL database
-RUN service mysql start && \
-    mysql < /init-db.sql && \
-    service mysql stop
+# RUN service mysql start && \
+#     mysql < /init-db.sql && \
+#     service mysql stop
 
 CMD ["/start.sh"]
 

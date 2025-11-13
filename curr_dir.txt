@@ -145,7 +145,7 @@ if __name__ == \"__main__\":
     write_directory_contents(os.getcwd())
 "
 
-.git\COMMIT_EDITMSG="Added Scanners and basic front end
+.git\COMMIT_EDITMSG="fixed the UI
 "
 
 .git\config="[core]
@@ -170,10 +170,16 @@ if __name__ == \"__main__\":
 .git\description="Unnamed repository; edit this file 'description' to name the repository.
 "
 
+.git\FETCH_HEAD="249dce8665bd1ce881ad6748a7f933a9f3936836		branch 'webscan' of https://github.com/SunilKumarPradhan/ra-one
+"
+
 .git\HEAD="ref: refs/heads/webscan
 "
 
 .git\index="[Error reading file: 'utf-8' codec can't decode byte 0xf9 in position 15: invalid start byte]"
+
+.git\ORIG_HEAD="39622266d4eb8a5465d597b343c53181bf2fbbf3
+"
 
 .git\hooks\applypatch-msg.sample="#!/bin/sh
 #
@@ -1082,6 +1088,7 @@ exit 0
 .git\logs\HEAD="0000000000000000000000000000000000000000 30080554491b9a8b0e443b521e90a7283ccf54df Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1762937175 +0530	commit (initial): Added all the files
 30080554491b9a8b0e443b521e90a7283ccf54df 30080554491b9a8b0e443b521e90a7283ccf54df Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1762942356 +0530	checkout: moving from main to webscan
 30080554491b9a8b0e443b521e90a7283ccf54df 249dce8665bd1ce881ad6748a7f933a9f3936836 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763011773 +0530	commit: Added Scanners and basic front end
+249dce8665bd1ce881ad6748a7f933a9f3936836 39622266d4eb8a5465d597b343c53181bf2fbbf3 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763013698 +0530	commit: fixed the UI
 "
 
 .git\logs\refs\heads\main="0000000000000000000000000000000000000000 30080554491b9a8b0e443b521e90a7283ccf54df Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1762937175 +0530	commit (initial): Added all the files
@@ -1089,12 +1096,14 @@ exit 0
 
 .git\logs\refs\heads\webscan="0000000000000000000000000000000000000000 30080554491b9a8b0e443b521e90a7283ccf54df Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1762942356 +0530	branch: Created from HEAD
 30080554491b9a8b0e443b521e90a7283ccf54df 249dce8665bd1ce881ad6748a7f933a9f3936836 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763011773 +0530	commit: Added Scanners and basic front end
+249dce8665bd1ce881ad6748a7f933a9f3936836 39622266d4eb8a5465d597b343c53181bf2fbbf3 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763013698 +0530	commit: fixed the UI
 "
 
 .git\logs\refs\remotes\origin\main="0000000000000000000000000000000000000000 30080554491b9a8b0e443b521e90a7283ccf54df Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1762937182 +0530	update by push
 "
 
 .git\logs\refs\remotes\origin\webscan="0000000000000000000000000000000000000000 249dce8665bd1ce881ad6748a7f933a9f3936836 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763011782 +0530	update by push
+249dce8665bd1ce881ad6748a7f933a9f3936836 39622266d4eb8a5465d597b343c53181bf2fbbf3 Sunil Kumar Pradhan <sunil_kumarpradhan@epam.com> 1763013708 +0530	update by push
 "
 
 .git\objects\01\44acbcb1e4dcc5df248a71a4b8a516d82b7fab="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
@@ -1113,6 +1122,8 @@ exit 0
 
 .git\objects\1c\99a08efe9e2896a7159449abefeac57ca85c6f="[Error reading file: 'utf-8' codec can't decode byte 0x8d in position 2: invalid start byte]"
 
+.git\objects\1d\971bb0edfa47190b8ec25546330da2f6fa1793="[Error reading file: 'utf-8' codec can't decode byte 0xb2 in position 9: invalid start byte]"
+
 .git\objects\20\cb26bbfbeb452d1bde7af93512f32f99620a6a="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
 
 .git\objects\24\9dce8665bd1ce881ad6748a7f933a9f3936836="[Error reading file: 'utf-8' codec can't decode byte 0xad in position 2: invalid start byte]"
@@ -1127,6 +1138,8 @@ exit 0
 
 .git\objects\37\70bcb8d0cea8c0083af7b45b39ce845fcf7533="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 18: invalid continuation byte]"
 
+.git\objects\39\622266d4eb8a5465d597b343c53181bf2fbbf3="[Error reading file: 'utf-8' codec can't decode byte 0xad in position 2: invalid start byte]"
+
 .git\objects\39\f16b3f11902ba2a2378d1d22ddc74f01d8ed4a="[Error reading file: 'utf-8' codec can't decode byte 0x95 in position 2: invalid start byte]"
 
 .git\objects\3d\8da429be3c31798eca60c830cfd613f3722746="[Error reading file: 'utf-8' codec can't decode byte 0xed in position 9: invalid continuation byte]"
@@ -1137,15 +1150,21 @@ exit 0
 
 .git\objects\43\e7fffacb29449c43fd1a875d727cb5df3d0493="[Error reading file: 'utf-8' codec can't decode byte 0xa5 in position 2: invalid start byte]"
 
+.git\objects\45\f71e19a2b03122df6f4c7a29911dfa2085118e="[Error reading file: 'utf-8' codec can't decode byte 0x88 in position 18: invalid start byte]"
+
 .git\objects\47\fb54e5642978932c10460ae66bb06f1f3b7e51="[Error reading file: 'utf-8' codec can't decode byte 0x95 in position 2: invalid start byte]"
 
 .git\objects\4e\41b3bbb7cbd244cb0fcf2cde100cf1a524ab1c="[Error reading file: 'utf-8' codec can't decode byte 0xb2 in position 9: invalid start byte]"
+
+.git\objects\52\21768680b43523228608ad125a1a2ea4ce8552="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
 
 .git\objects\57\9303c8469cea0d9fa41f18f1932229a70fbef3="[Error reading file: 'utf-8' codec can't decode byte 0x9d in position 2: invalid start byte]"
 
 .git\objects\59\9c289e5ab468203638f9e6ab1dbadc3650cf6e="[Error reading file: 'utf-8' codec can't decode byte 0xc8 in position 17: invalid continuation byte]"
 
 .git\objects\60\e212cc8b12d99ada36ea11f64215289b767c6d="[Error reading file: 'utf-8' codec can't decode byte 0x95 in position 2: invalid start byte]"
+
+.git\objects\64\abb682e81e969136f7c1b8b80b7b2b196bf68d="[Error reading file: 'utf-8' codec can't decode bytes in position 2-3: invalid continuation byte]"
 
 .git\objects\65\1f9993cad4783b0ea35da98dcc70577625da28="[Error reading file: 'utf-8' codec can't decode byte 0xb6 in position 8: invalid start byte]"
 
@@ -1157,19 +1176,31 @@ exit 0
 
 .git\objects\90\d7dacc65b06301393a699bb45d98a841554001="[Error reading file: 'utf-8' codec can't decode byte 0x95 in position 2: invalid start byte]"
 
+.git\objects\94\7a02fee58ff49df2a7debb17a5cd8fa002727d="[Error reading file: 'utf-8' codec can't decode byte 0x9d in position 2: invalid start byte]"
+
+.git\objects\9d\3df7c9da42876531c27963af94d9cbac58fc0d="[Error reading file: 'utf-8' codec can't decode byte 0xad in position 2: invalid start byte]"
+
 .git\objects\9f\82ac3ba62c0c98ad5c19536de3ae1e215c51db="[Error reading file: 'utf-8' codec can't decode byte 0xad in position 2: invalid start byte]"
 
 .git\objects\a2\49c3a5d949066e43f820b89838df53a34206c4="[Error reading file: 'utf-8' codec can't decode byte 0x9d in position 2: invalid start byte]"
 
+.git\objects\a4\fd767cd0a51ef1bee4d3eebd0a7278cf5050a3="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
+
 .git\objects\aa\f0dcffadcb0386e138b53feb78d45d14790e0e="[Error reading file: 'utf-8' codec can't decode byte 0xb5 in position 2: invalid start byte]"
 
 .git\objects\ab\af6e1c33cdd8e48c759b296ddab94b728095ed="[Error reading file: 'utf-8' codec can't decode byte 0x91 in position 3: invalid start byte]"
+
+.git\objects\ad\5b00622334c361f25d1ca3942efc2cdb6afdfe="[Error reading file: 'utf-8' codec can't decode byte 0xb5 in position 2: invalid start byte]"
 
 .git\objects\b6\0b6ce6eaf5f2bba183b5c689328e21fe980e6e="[Error reading file: 'utf-8' codec can't decode byte 0xb5 in position 2: invalid start byte]"
 
 .git\objects\b6\af945218c4b8ae45421e359a06d0f6482c0cd4="[Error reading file: 'utf-8' codec can't decode byte 0xc9 in position 19: invalid continuation byte]"
 
 .git\objects\b6\c64e6a189d449b2e4f09f0e3cca1d2d62173ec="[Error reading file: 'utf-8' codec can't decode byte 0x8f in position 3: invalid start byte]"
+
+.git\objects\b7\4113eef8207bb8ab524a8564a30417bea2f677="[Error reading file: 'utf-8' codec can't decode byte 0xd0 in position 21: invalid continuation byte]"
+
+.git\objects\bf\f792ab6afd3decfbeaaf8a540049c3033ff6cf="[Error reading file: 'utf-8' codec can't decode byte 0xb5 in position 2: invalid start byte]"
 
 .git\objects\c3\aacfd9acd56c01042d03bb4a3d7abb7e0537c3="[Error reading file: 'utf-8' codec can't decode byte 0xe1 in position 4: invalid continuation byte]"
 
@@ -1214,13 +1245,13 @@ exit 0
 .git\refs\heads\main="30080554491b9a8b0e443b521e90a7283ccf54df
 "
 
-.git\refs\heads\webscan="249dce8665bd1ce881ad6748a7f933a9f3936836
+.git\refs\heads\webscan="39622266d4eb8a5465d597b343c53181bf2fbbf3
 "
 
 .git\refs\remotes\origin\main="30080554491b9a8b0e443b521e90a7283ccf54df
 "
 
-.git\refs\remotes\origin\webscan="249dce8665bd1ce881ad6748a7f933a9f3936836
+.git\refs\remotes\origin\webscan="39622266d4eb8a5465d597b343c53181bf2fbbf3
 "
 
 backend\app.py="from fastapi import FastAPI, HTTPException
@@ -3773,8 +3804,10 @@ Scanner
         COMMIT_EDITMSG
         config
         description
+        FETCH_HEAD
         HEAD
         index
+        ORIG_HEAD
         hooks
             applypatch-msg.sample
             commit-msg.sample
@@ -3818,6 +3851,8 @@ Scanner
             1c
                 321ceea846c0653344f0f49b24f2172d562b6b
                 99a08efe9e2896a7159449abefeac57ca85c6f
+            1d
+                971bb0edfa47190b8ec25546330da2f6fa1793
             20
                 cb26bbfbeb452d1bde7af93512f32f99620a6a
             24
@@ -3832,6 +3867,7 @@ Scanner
             37
                 70bcb8d0cea8c0083af7b45b39ce845fcf7533
             39
+                622266d4eb8a5465d597b343c53181bf2fbbf3
                 f16b3f11902ba2a2378d1d22ddc74f01d8ed4a
             3d
                 8da429be3c31798eca60c830cfd613f3722746
@@ -3841,16 +3877,22 @@ Scanner
                 4aead18eda3318259b5fed714bd93092a93d95
             43
                 e7fffacb29449c43fd1a875d727cb5df3d0493
+            45
+                f71e19a2b03122df6f4c7a29911dfa2085118e
             47
                 fb54e5642978932c10460ae66bb06f1f3b7e51
             4e
                 41b3bbb7cbd244cb0fcf2cde100cf1a524ab1c
+            52
+                21768680b43523228608ad125a1a2ea4ce8552
             57
                 9303c8469cea0d9fa41f18f1932229a70fbef3
             59
                 9c289e5ab468203638f9e6ab1dbadc3650cf6e
             60
                 e212cc8b12d99ada36ea11f64215289b767c6d
+            64
+                abb682e81e969136f7c1b8b80b7b2b196bf68d
             65
                 1f9993cad4783b0ea35da98dcc70577625da28
             69
@@ -3860,18 +3902,30 @@ Scanner
             90
                 8caa4f7ce05137f9429b17b948bf5e842d0028
                 d7dacc65b06301393a699bb45d98a841554001
+            94
+                7a02fee58ff49df2a7debb17a5cd8fa002727d
+            9d
+                3df7c9da42876531c27963af94d9cbac58fc0d
             9f
                 82ac3ba62c0c98ad5c19536de3ae1e215c51db
             a2
                 49c3a5d949066e43f820b89838df53a34206c4
+            a4
+                fd767cd0a51ef1bee4d3eebd0a7278cf5050a3
             aa
                 f0dcffadcb0386e138b53feb78d45d14790e0e
             ab
                 af6e1c33cdd8e48c759b296ddab94b728095ed
+            ad
+                5b00622334c361f25d1ca3942efc2cdb6afdfe
             b6
                 0b6ce6eaf5f2bba183b5c689328e21fe980e6e
                 af945218c4b8ae45421e359a06d0f6482c0cd4
                 c64e6a189d449b2e4f09f0e3cca1d2d62173ec
+            b7
+                4113eef8207bb8ab524a8564a30417bea2f677
+            bf
+                f792ab6afd3decfbeaaf8a540049c3033ff6cf
             c3
                 aacfd9acd56c01042d03bb4a3d7abb7e0537c3
             c4

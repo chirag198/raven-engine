@@ -66,9 +66,6 @@ services:
       - blackflag
     ports:
       - "8080:80"
-      - "2222:22" 
-      - "3306:3306"
-      - "2121:21"
     restart: unless-stopped
 
   frontendv2:
