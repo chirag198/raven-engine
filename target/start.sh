@@ -1,11 +1,20 @@
 #!/bin/bash
 
 # ------------------------------
-# Randomize non-HTTP service ports
+# CONFIG
 # ------------------------------
 RANGE_MIN=20000
 RANGE_MAX=60000
 
+STATIC_APACHE_PORT=80
+STATIC_MYSQL_PORT=3306
+
+MIN_RANDOM_PORTS=3
+MAX_RANDOM_PORTS=7
+
+# ------------------------------
+# FUNCTIONS
+# ------------------------------
 pick_free_port() {
   local p
   while :; do
@@ -14,55 +23,63 @@ pick_free_port() {
   done
 }
 
-# fixed Apache port (keep 80)
-APACHE_PORT=80
-SSH_PORT=$(pick_free_port)
-MYSQL_PORT=$(pick_free_port)
-FTP_PORT=$(pick_free_port)
+# Random count (3–7)
+RANDOM_COUNT=$(( MIN_RANDOM_PORTS + RANDOM % (MAX_RANDOM_PORTS - MIN_RANDOM_PORTS + 1) ))
 
-# update configs
-sed -i "/^Port /d" /etc/ssh/sshd_config
-echo "Port ${SSH_PORT}" >> /etc/ssh/sshd_config
+# Pick random ports
+RANDOM_PORTS=()
+for ((i=0; i<RANDOM_COUNT; i++)); do
+    RANDOM_PORTS+=("$(pick_free_port)")
+done
 
-sed -i '/^listen_port=/d' /etc/vsftpd.conf
-echo "listen_port=${FTP_PORT}" >> /etc/vsftpd.conf
+# ------------------------------
+# PRINT VALUES
+# ------------------------------
+echo "===================================="
+echo "Static Ports:"
+echo "  Apache : ${STATIC_APACHE_PORT}"
+echo "  MySQL  : ${STATIC_MYSQL_PORT}"
+echo
+echo "Random Dummy Ports ($RANDOM_COUNT):"
+printf "  %s\n" "${RANDOM_PORTS[@]}"
+echo "===================================="
 
-sed -i -r "s/^port\s*=.*/port = ${MYSQL_PORT}/" /etc/mysql/mysql.conf.d/mysqld.cnf || \
-  sed -i '/^\[mysqld\]/a port = '"${MYSQL_PORT}" /etc/mysql/mysql.conf.d/mysqld.cnf
-if ! grep -q '^bind-address' /etc/mysql/mysql.conf.d/mysqld.cnf; then
-  sed -i '/^\[mysqld\]/a bind-address = 0.0.0.0' /etc/mysql/mysql.conf.d/mysqld.cnf
-else
-  sed -i 's/^bind-address.*/bind-address = 0.0.0.0/' /etc/mysql/mysql.conf.d/mysqld.cnf
-fi
-
-echo "------------------------------------"
-echo "Apache2 : ${APACHE_PORT}"
-echo "SSH     : ${SSH_PORT}"
-echo "MySQL   : ${MYSQL_PORT}"
-echo "FTP     : ${FTP_PORT}"
-echo "------------------------------------"
-
-# store for scanner
-cat > /run/service_ports.env <<EOF
-APACHE_PORT=${APACHE_PORT}
-SSH_PORT=${SSH_PORT}
-MYSQL_PORT=${MYSQL_PORT}
-FTP_PORT=${FTP_PORT}
-EOF
-
-
+# ------------------------------
+# Start main services
+# ------------------------------
 service apache2 start
 service ssh start
-service mysql start
 service vsftpd start
+service mysql start
+
+# ------------------------------
+# Open dummy random listeners
+# ------------------------------
+for PORT in "${RANDOM_PORTS[@]}"; do
+    nohup nc -l -p "$PORT" >/dev/null 2>&1 &
+done
+
+# ------------------------------
+# Store ports for scanner
+# ------------------------------
+{
+echo "APACHE_PORT=${STATIC_APACHE_PORT}"
+echo "MYSQL_PORT=${STATIC_MYSQL_PORT}"
+idx=1
+for PORT in "${RANDOM_PORTS[@]}"; do
+    echo "RANDOM_PORT_${idx}=${PORT}"
+    ((idx++))
+done
+} > /run/service_ports.env
 
 echo "==================================="
 echo "TARGET MACHINE SERVICES STARTED"
-echo "==================================="
-echo "Apache2  : Port 80"
-echo "SSH      : Port 22"
-echo "MySQL    : Port 3306"
-echo "FTP      : Port 21"
+echo "Static Ports:"
+echo "  Apache  : 80"
+echo "  MySQL   : 3306"
+echo
+echo "Random ports:"
+printf "  %s\n" "${RANDOM_PORTS[@]}"
 echo "==================================="
 
 tail -f /dev/null
