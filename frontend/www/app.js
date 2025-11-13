@@ -1,78 +1,294 @@
-// API base URL - THIS GOES THROUGH NGINX PROXY!
-const API_BASE = '/api';  // NOT http://backend-blackarch:8000 !
+// ========================================
+// RAVEN SCANNER - JAVASCRIPT CONTROLLER
+// ========================================
 
-/**
- * Start a security scan
- */
-async function startScan() {
-    const target = document.getElementById('target').value;
-    const scanType = document.getElementById('scanType').value;
-    const resultsDiv = document.getElementById('results');
-    const loadingDiv = document.getElementById('loading');
-    const scanBtn = document.getElementById('scanBtn');
+const API_BASE = '/api';
 
-    if (!target) {
-        alert('Please enter a target');
+// Scanner endpoint mappings
+const SCANNER_ENDPOINTS = {
+    nmap: {
+        endpoint: '/scan',
+        getPayload: () => ({
+            target: document.getElementById('nmap-target').value.trim(),
+            scan_type: document.getElementById('nmap-scan-type').value
+        })
+    },
+    nikto: {
+        endpoint: '/web-vuln-scan',
+        getPayload: () => ({
+            target: document.getElementById('nikto-target').value.trim()
+        })
+    },
+    sqlmap: {
+        endpoint: '/sql-injection-test',
+        getPayload: () => {
+            const urls = document.getElementById('sqlmap-urls').value.trim();
+            return {
+                target: document.getElementById('sqlmap-target').value.trim(),
+                test_urls: urls ? urls.split(',').map(u => u.trim()) : null
+            };
+        }
+    },
+    xss: {
+        endpoint: '/xss-test',
+        getPayload: () => ({
+            target: document.getElementById('xss-target').value.trim(),
+            test_forms: document.getElementById('xss-forms').checked
+        })
+    },
+    directory: {
+        endpoint: '/directory-scan',
+        getPayload: () => ({
+            target: document.getElementById('directory-target').value.trim(),
+            wordlist: document.getElementById('directory-wordlist').value
+        })
+    },
+    header: {
+        endpoint: '/header-check',
+        getPayload: () => ({
+            target: document.getElementById('header-target').value.trim()
+        })
+    },
+    source: {
+        endpoint: '/source-analysis',
+        getPayload: () => ({
+            target: document.getElementById('source-target').value.trim()
+        })
+    },
+    config: {
+        endpoint: '/config-exposure',
+        getPayload: () => {
+            const files = document.getElementById('config-files').value.trim();
+            return {
+                target: document.getElementById('config-target').value.trim(),
+                files: files ? files.split(',').map(f => f.trim()) : null
+            };
+        }
+    }
+};
+
+// ========================================
+// SCANNER NAVIGATION
+// ========================================
+
+function initializeScannerNavigation() {
+    const scannerItems = document.querySelectorAll('.scanner-item');
+    
+    scannerItems.forEach(item => {
+        item.addEventListener('click', () => {
+            const scannerName = item.dataset.scanner;
+            switchScanner(scannerName);
+        });
+    });
+}
+
+function switchScanner(scannerName) {
+    // Update sidebar active state
+    document.querySelectorAll('.scanner-item').forEach(item => {
+        item.classList.remove('active');
+    });
+    document.querySelector(`[data-scanner="${scannerName}"]`).classList.add('active');
+    
+    // Update content panel
+    document.querySelectorAll('.scanner-panel').forEach(panel => {
+        panel.classList.remove('active');
+    });
+    document.getElementById(`${scannerName}-panel`).classList.add('active');
+}
+
+// ========================================
+// SCAN EXECUTION
+// ========================================
+
+async function runScan(scannerType) {
+    const config = SCANNER_ENDPOINTS[scannerType];
+    const payload = config.getPayload();
+    
+    // Validate target
+    if (!payload.target) {
+        appendToConsole(scannerType, '[ERROR] Target field is required', 'error');
         return;
     }
-
-    // Show loading, disable button
-    loadingDiv.classList.remove('hidden');
-    resultsDiv.textContent = 'Initializing scan...';
-    scanBtn.disabled = true;
-
+    
+    // Clear previous results
+    const outputElement = document.getElementById(`${scannerType}-output`);
+    outputElement.innerHTML = '<span class="console-prompt">[INITIATING]</span> Starting scan process...\n';
+    
+    // Show progress indicator
+    const progressElement = document.getElementById(`${scannerType}-progress`);
+    progressElement.classList.remove('hidden');
+    
     try {
-        // ⭐⭐⭐ THIS REQUEST GOES THROUGH NGINX PROXY ⭐⭐⭐
-        // Browser sends to: http://localhost:3000/api/scan
-        // Nginx forwards to: http://backend-blackarch:8000/api/scan
-        const response = await fetch(`${API_BASE}/scan`, {
+        appendToConsole(scannerType, `[INFO] Target: ${payload.target}`, 'info');
+        appendToConsole(scannerType, `[INFO] Endpoint: ${API_BASE}${config.endpoint}`, 'info');
+        appendToConsole(scannerType, '[INFO] Sending request to backend...\n', 'info');
+        
+        const response = await fetch(`${API_BASE}${config.endpoint}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({
-                target: target,
-                scan_type: scanType
-            })
+            body: JSON.stringify(payload)
         });
-
+        
         if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+            const errorData = await response.json().catch(() => null);
+            throw new Error(errorData?.detail || `HTTP ${response.status}: ${response.statusText}`);
         }
-
-        const data = await response.json();
         
-        // Display results
-        resultsDiv.textContent = data.results;
+        const data = await response.json();
+        displayScanResults(scannerType, data);
         
     } catch (error) {
-        resultsDiv.textContent = `❌ Error: ${error.message}\n\nMake sure backend container is running.`;
+        appendToConsole(scannerType, `\n[ERROR] Scan failed: ${error.message}`, 'error');
+        appendToConsole(scannerType, '[ERROR] Please check target accessibility and backend status', 'error');
     } finally {
-        loadingDiv.classList.add('hidden');
-        scanBtn.disabled = false;
+        progressElement.classList.add('hidden');
     }
 }
 
-/**
- * Check backend status
- */
-async function checkStatus() {
-    const resultsDiv = document.getElementById('results');
+// ========================================
+// RESULTS DISPLAY
+// ========================================
+
+function displayScanResults(scannerType, data) {
+    appendToConsole(scannerType, '\n[SUCCESS] Scan completed successfully', 'success');
+    appendToConsole(scannerType, `[INFO] Timestamp: ${new Date().toLocaleString()}`, 'info');
+    appendToConsole(scannerType, '═'.repeat(60) + '\n', 'info');
     
-    try {
-        // This also goes through proxy
-        const response = await fetch(`${API_BASE}/status`);
-        const data = await response.json();
+    // Display vulnerabilities if present
+    if (data.vulnerabilities && data.vulnerabilities.length > 0) {
+        appendToConsole(scannerType, `\n[ALERT] ${data.vulnerabilities.length} vulnerabilities detected:\n`, 'warning');
         
-        resultsDiv.textContent = JSON.stringify(data, null, 2);
-    } catch (error) {
-        resultsDiv.textContent = `❌ Backend unreachable: ${error.message}`;
+        data.vulnerabilities.forEach((vuln, index) => {
+            const severityClass = getSeverityClass(vuln.severity);
+            appendToConsole(scannerType, `\n[${index + 1}] ${vuln.title}`, 'warning');
+            appendToConsole(scannerType, `    Severity: ${vuln.severity.toUpperCase()}`, severityClass);
+            appendToConsole(scannerType, `    Description: ${vuln.description}`, 'info');
+            if (vuln.location) {
+                appendToConsole(scannerType, `    Location: ${vuln.location}`, 'info');
+            }
+            if (vuln.recommendation) {
+                appendToConsole(scannerType, `    Recommendation: ${vuln.recommendation}`, 'success');
+            }
+        });
+    } 
+    // Display raw results if present
+    else if (data.results) {
+        appendToConsole(scannerType, '\n[RESULTS]\n', 'info');
+        appendToConsole(scannerType, data.results, 'info');
+    } 
+    // Display raw output if present
+    else if (data.raw_output) {
+        appendToConsole(scannerType, '\n[OUTPUT]\n', 'info');
+        appendToConsole(scannerType, data.raw_output, 'info');
+    } 
+    // No vulnerabilities found
+    else {
+        appendToConsole(scannerType, '\n[INFO] No significant vulnerabilities detected', 'success');
+        appendToConsole(scannerType, '[INFO] Target appears to have proper security controls in place', 'success');
     }
+    
+    appendToConsole(scannerType, '\n' + '═'.repeat(60), 'info');
+    appendToConsole(scannerType, '[COMPLETE] Scan finished\n', 'success');
 }
 
-// Allow Enter key to trigger scan
-document.getElementById('target').addEventListener('keypress', function(event) {
-    if (event.key === 'Enter') {
-        startScan();
+function getSeverityClass(severity) {
+    const severityLower = severity.toLowerCase();
+    if (severityLower === 'critical' || severityLower === 'high') return 'error';
+    if (severityLower === 'medium') return 'warning';
+    if (severityLower === 'low') return 'info';
+    return 'info';
+}
+
+// ========================================
+// CONSOLE OUTPUT UTILITIES
+// ========================================
+
+function appendToConsole(scannerType, text, type = 'info') {
+    const outputElement = document.getElementById(`${scannerType}-output`);
+    const line = document.createElement('span');
+    
+    switch(type) {
+        case 'success':
+            line.className = 'console-success';
+            break;
+        case 'warning':
+            line.className = 'console-warning';
+            break;
+        case 'error':
+            line.className = 'console-error';
+            break;
+        case 'info':
+            line.className = 'console-info';
+            break;
+        default:
+            line.className = 'console-info';
+    }
+    
+    line.textContent = text + '\n';
+    outputElement.appendChild(line);
+    
+    // Auto-scroll to bottom
+    outputElement.scrollTop = outputElement.scrollHeight;
+}
+
+function clearResults(scannerType) {
+    const outputElement = document.getElementById(`${scannerType}-output`);
+    outputElement.innerHTML = '<span class="console-prompt">[READY]</span> Awaiting scan execution...';
+    
+    // Hide progress if visible
+    const progressElement = document.getElementById(`${scannerType}-progress`);
+    progressElement.classList.add('hidden');
+}
+
+// ========================================
+// INITIALIZATION
+// ========================================
+
+document.addEventListener('DOMContentLoaded', () => {
+    console.log('%c[RAVEN SCANNER]', 'color: #00d9ff; font-size: 16px; font-weight: bold;');
+    console.log('%cSecurity Assessment Platform Initialized', 'color: #b8c5d6; font-size: 12px;');
+    console.log('%c━'.repeat(50), 'color: #2a3555;');
+    
+    initializeScannerNavigation();
+    
+    // Simulate system status check
+    setTimeout(() => {
+        console.log('%c[STATUS]', 'color: #00ff88;', 'All scanner modules loaded');
+        console.log('%c[READY]', 'color: #00ff88;', 'System operational');
+    }, 500);
+});
+
+// ========================================
+// KEYBOARD SHORTCUTS
+// ========================================
+
+document.addEventListener('keydown', (e) => {
+    // Ctrl + Enter to execute scan in active panel
+    if (e.ctrlKey && e.key === 'Enter') {
+        const activePanel = document.querySelector('.scanner-panel.active');
+        if (activePanel) {
+            const scannerType = activePanel.id.replace('-panel', '');
+            runScan(scannerType);
+        }
     }
 });
+
+// ========================================
+// UTILITY FUNCTIONS
+// ========================================
+
+function formatTimestamp() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ` +
+           `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+}
+
+function sanitizeInput(input) {
+    return input.replace(/[<>'"]/g, '');
+}
+
+// Export functions for inline onclick handlers
+window.runScan = runScan;
+window.clearResults = clearResults;

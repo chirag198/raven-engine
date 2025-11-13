@@ -5,8 +5,6 @@ networks:
 
 services:
 
-
-
   # ========================================
   # TARGET MACHINE (Victim)
   # ========================================
@@ -36,8 +34,6 @@ services:
     depends_on:
       - backendv2
 
-
-
   # ========================================
   # BACKEND (Kali Linux - Isolated Scanner)
   # ⚠️ NO PORTS EXPOSED TO HOST!
@@ -54,9 +50,3 @@ services:
     cap_add:
       - NET_ADMIN
       - NET_RAW
-
-
-
-
-
-

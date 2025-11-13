@@ -10,6 +10,9 @@ RUN apt-get update && \
       python3-venv \
       python3-pip \
       nmap \
+      nikto \
+      sqlmap \
+      dirb \
       curl \
       ca-certificates \
       && rm -rf /var/lib/apt/lists/*
@@ -19,7 +22,11 @@ RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       python3 python3-venv python3-pip nmap ca-certificates && \
     python3 -m venv /opt/venv && \
-    /opt/venv/bin/pip install --no-cache-dir fastapi uvicorn && \
+    /opt/venv/bin/pip install --no-cache-dir \
+      fastapi \
+      uvicorn \
+      requests \
+      beautifulsoup4 && \
     rm -rf /var/lib/apt/lists/*
 
 # Add venv to PATH
@@ -29,6 +36,7 @@ WORKDIR /app
 
 # Copy application files
 COPY app.py scanner.py ./
+COPY scanners/ ./scanners/
 
 EXPOSE 8000
 
