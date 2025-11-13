@@ -127,25 +127,25 @@ class TestEngineerWorkflow(WorkflowBase):
         def pre_processor_node(state: TestEngineerState) -> dict:
             """Pre-processor node: Analyze SARIF and trace vulnerabilities."""
             logger.info("Running pre-processor agent")
-            result = pre_processor.invoke({"messages": state["messages"]})  # type: ignore
+            result = pre_processor.invoke({})  # type: ignore
             return {"messages": state["messages"] + [str(result)]}
 
         def test_generator_node(state: TestEngineerState) -> dict:
             """Test generator node: Create test cases."""
             logger.info("Running test generator agent")
-            result = test_generator.invoke({"messages": state["messages"]})  # type: ignore
+            result = test_generator.invoke({})  # type: ignore
             return {"messages": state["messages"] + [str(result)]}
 
         def test_optimizer_node(state: TestEngineerState) -> dict:
             """Test optimizer node: Validate and fix test syntax."""
             logger.info("Running test optimizer agent")
-            result = test_optimizer.invoke({"messages": state["messages"]})  # type: ignore
+            result = test_optimizer.invoke({})  # type: ignore
             return {"messages": state["messages"] + [str(result)]}
 
         def test_executor_node(state: TestEngineerState) -> dict:
             """Test executor node: Run tests and fix failures."""
             logger.info("Running test executor agent")
-            result = test_executor.invoke({"messages": state["messages"]})  # type: ignore
+            result = test_executor.invoke({})  # type: ignore
             return {"messages": state["messages"] + [str(result)]}
 
         # Build the graph
