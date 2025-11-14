@@ -36,7 +36,7 @@ def search_pattern_in_files(
             }
         )
 
-    input_path = Path(ToolContext.get_required("input_path"))
+    input_path = Path(ToolContext.get_required("copied_project_path"))
     matching_files = []
     total_files_searched = 0
     total_matches = 0

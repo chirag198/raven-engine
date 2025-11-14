@@ -91,7 +91,7 @@ system_prompt: |
 
 whitelisted_tools:
    - read_sarif_report
-   - get_input_folder_structure
+   - get_folder_structure
    - read_input_file
    - search_pattern_in_files
    - save_sarif_report

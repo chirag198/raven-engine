@@ -19,7 +19,7 @@ def run_pytest() -> str:
     """Run pytest on the tests folder and return execution results."""
     try:
         output_path = Path(ToolContext.get_required("output_path")).resolve()
-        tests_path = output_path / "tests"
+        tests_path = Path(ToolContext.get_required("tests_path")).resolve()
         repo_root = output_path.parent
 
         if not tests_path.exists():
@@ -106,8 +106,7 @@ def validate_test_syntax() -> str:
     try:
         import py_compile
 
-        output_path = Path(ToolContext.get_required("output_path"))
-        tests_path = output_path / "tests"
+        tests_path = Path(ToolContext.get_required("tests_path")).resolve()
 
         if not tests_path.exists():
             return json.dumps(

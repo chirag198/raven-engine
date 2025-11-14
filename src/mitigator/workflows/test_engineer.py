@@ -1,5 +1,6 @@
 """Test Engineer workflow orchestrating the vulnerability mitigation pipeline using LangGraph."""
 
+import shutil
 import uuid
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ from src.mitigator.agents.test_executor import create_test_executor
 from src.mitigator.agents.test_generator import create_test_generator
 from src.mitigator.agents.test_optimizer import create_test_optimizer
 from src.mitigator.config.models.mitigation_config import MitigationConfig
+from src.mitigator.processor.dependency_resolver.factory import install_dependencies
 from src.mitigator.tools.core.context import ToolContext
 from src.mitigator.workflows.base import WorkflowBase
 
@@ -39,13 +41,7 @@ class TestEngineerWorkflow(WorkflowBase):
         self.language = config.source_language
 
     def _setup_tool_context(self) -> None:
-        """Set up ToolContext with required paths from configuration.
-
-        This initializes all the context values that tools will need during execution:
-        - input_path: Path to the vulnerable codebase
-        - output_path: Path to the output directory for generated files
-        - sarif_report_path: Path to the SARIF vulnerability report
-        """
+        """Set up ToolContext with required paths from configuration."""
         # Resolve all paths from configuration
         input_path = Path(self.config.mitigation_input_path).resolve()
         output_path = Path(self.config.mitigation_output_path).resolve()
@@ -53,6 +49,33 @@ class TestEngineerWorkflow(WorkflowBase):
 
         # Create output directory if it doesn't exist
         output_path.mkdir(parents=True, exist_ok=True)
+
+        # Copy input project to output folder
+        project_name = input_path.name
+        copied_project_path = output_path / project_name
+
+        # Copy project only if a previous copy doesn't already exist
+        if copied_project_path.exists():
+            logger.info(
+                "Existing project copy detected at %s; skipping copy step.",
+                copied_project_path,
+            )
+        else:
+            shutil.copytree(input_path, copied_project_path)
+            logger.info(f"Copied project from {input_path} to {copied_project_path}")
+
+        # Create tests directory inside copied project
+        tests_path = copied_project_path / "tests"
+        tests_path.mkdir(parents=True, exist_ok=True)
+        (tests_path / "__init__.py").write_text("", encoding="utf-8")
+        logger.info(f"Created tests directory at: {tests_path}")
+
+        # Install dependencies for the copied project
+        logger.info("Installing project dependencies...")
+        install_result = install_dependencies(
+            self.config.source_language, str(copied_project_path)
+        )
+        logger.info(f"Dependency installation result: {install_result}")
 
         # Create checkpoints directory
         self.checkpoint_dir = output_path / "TEMP" / "checkpoints"
@@ -64,12 +87,16 @@ class TestEngineerWorkflow(WorkflowBase):
                 "input_path": str(input_path),
                 "output_path": str(output_path),
                 "sarif_report_path": str(sarif_report_path),
+                "copied_project_path": str(copied_project_path),
+                "tests_path": str(tests_path),
             }
         )
 
         logger.info(f"Input path: {input_path}")
         logger.info(f"Output path: {output_path}")
         logger.info(f"SARIF report path: {sarif_report_path}")
+        logger.info(f"Copied project path: {copied_project_path}")
+        logger.info(f"Tests path: {tests_path}")
         logger.info(f"Checkpoint directory: {self.checkpoint_dir}")
 
     def _get_checkpoint_config(self, checkpoint) -> dict:

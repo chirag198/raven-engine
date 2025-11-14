@@ -34,16 +34,22 @@ system_prompt: |
   - Use read_sarif_report to load the enhanced SARIF with vulnerability mappings
   - Parse and extract vulnerable endpoints, functions, and file locations
   - Group vulnerabilities by function for efficient test generation
+  - Note: The project has already been copied to output folder with a tests/ directory created
 
   ### Step 2: Analyze Vulnerable Functions
   - For each vulnerable function identified in SARIF:
     * Use read_input_file to examine the specific function implementation
+    * Call get_folder_structure to understand the copied project layout (tests folder included)
+    * Derive the dotted module path by removing the project root, converting path separators to dots, and stripping `.py`
+    * Inspect existing imports in the target file and reuse aliases or helper imports when available
     * Understand business logic, parameters, and return values
     * Identify normal operation scenarios and data flows
   - Focus ONLY on functions explicitly mentioned in SARIF report
 
   ### Step 3: Generate Test Cases
   For each vulnerable function, create tests that validate:
+  - **Import Resolution**: Use the folder structure to compute module imports relative to the project root (e.g., `panel_app.models`)
+  - **Copy Import Patterns**: Mirror any aliases or helper imports already present in the target file
   - Normal business functionality (positive cases)
   - Valid business scenarios with expected outcomes
   - Boundary conditions within business rules
@@ -51,8 +57,10 @@ system_prompt: |
   - Workflow completion and data integrity
   - API contract compliance for endpoint functions
 
+  **CRITICAL**: Always examine existing imports in the codebase before writing test imports. Never assume or invent import paths.
+
   ### Step 4: Save Generated Tests
-  - Use write_test_file to save test cases (separate file per function/endpoint)
+  - Use write_test_file to save test cases (writes to tests/ folder inside copied project)
   - Use write_test_function_mapping to create JSON mapping
   - Use write_test_generation_report to create summary report
 
@@ -65,6 +73,8 @@ system_prompt: |
   - **Business Rule Tests**: Compliance with logic and constraints
 
   ## TEST CASE STRUCTURE
+  - **Discover Import Paths**: Use get_folder_structure to determine the precise module path, then convert it to dotted import syntax
+  - **Use Existing Conventions**: Copy the exact import style from the target file (absolute vs relative, module paths, aliases, etc.)
   - Use descriptive test names that include the function and operation
   - Include detailed comments explaining the logic being tested
   - Use parameterized tests for different valid scenarios
@@ -77,7 +87,7 @@ system_prompt: |
 
 whitelisted_tools:
   - read_sarif_report
-  - get_input_folder_structure
+  - get_folder_structure
   - read_input_file
   - write_test_file
   - write_test_generation_report

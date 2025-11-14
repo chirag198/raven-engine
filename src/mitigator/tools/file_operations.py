@@ -15,21 +15,38 @@ from src.mitigator.tools.core.registry import tool
 
 
 @tool
-def get_input_folder_structure() -> str:
-    """Get the complete input folder structure as a markdown-formatted directory tree."""
-    input_path = Path(ToolContext.get_required("input_path"))
+def get_folder_structure() -> str:
+    """Get the copied project folder structure as a markdown-formatted directory tree."""
+    input_path = Path(ToolContext.get_required("copied_project_path"))
     structure_lines = []
+    python_cache: dict[Path, bool] = {}
+
+    def has_python_files(path: Path) -> bool:
+        """Return True if the path contains at least one Python source file."""
+        if path in python_cache:
+            return python_cache[path]
+
+        if path.is_file():
+            result = path.suffix == ".py"
+        else:
+            result = any(has_python_files(child) for child in path.iterdir())
+
+        python_cache[path] = result
+        return result
 
     def add_directory_tree(path: Path, prefix: str = "") -> None:
         """Recursively build directory tree."""
-        items = sorted(path.iterdir(), key=lambda x: (x.is_file(), x.name.lower()))
+        directories = [p for p in path.iterdir() if p.is_dir() and has_python_files(p)]
+        files = [p for p in path.iterdir() if p.is_file() and p.suffix == ".py"]
 
-        for i, item in enumerate(items):
-            is_last = i == len(items) - 1
+        entries = sorted(directories, key=lambda x: x.name.lower()) + sorted(
+            files, key=lambda x: x.name.lower()
+        )
+
+        for index, item in enumerate(entries):
+            is_last = index == len(entries) - 1
             connector = "└── " if is_last else "├── "
-            icon = "📄" if item.is_file() else "📁"
-
-            structure_lines.append(f"{prefix}{connector}{icon} {item.name}")
+            structure_lines.append(f"{prefix}{connector}{item.name}")
 
             if item.is_dir():
                 next_prefix = prefix + ("    " if is_last else "│   ")
@@ -50,7 +67,7 @@ def read_input_file(
 ) -> str:
     """Read a file from the input folder and return its content with metadata."""
     try:
-        input_path = Path(ToolContext.get_required("input_path"))
+        input_path = Path(ToolContext.get_required("copied_project_path"))
         file_path = input_path / relative_path
 
         if not file_path.exists():
@@ -100,7 +117,8 @@ def read_input_file(
                 "status": "error",
                 "message": f"Error reading file {relative_path}: {e}",
                 "file_path": str(
-                    Path(ToolContext.get_required("input_path")) / relative_path
+                    Path(ToolContext.get_required("copied_project_path"))
+                    / relative_path
                 ),
                 "content": None,
             }

@@ -19,7 +19,7 @@ def write_test_file(
     test_file_path: Annotated[
         str,
         Field(
-            description="Path for the test file relative to output folder, e.g. 'test_book_rental_api.py'"
+            description="Path for the test file relative to tests folder, e.g. 'test_book_rental_api.py'"
         ),
     ],
     content: Annotated[str, Field(description="Content to write to the test file")],
@@ -27,10 +27,11 @@ def write_test_file(
         bool, Field(description="Whether to overwrite existing files")
     ] = False,
 ) -> str:
-    """Write a test file to the output folder and return status information."""
+    """Write a test file to the copied project's tests folder and return status information."""
     try:
-        output_path = Path(ToolContext.get_required("output_path"))
-        full_path = output_path / test_file_path
+        tests_path = Path(ToolContext.get_required("tests_path"))
+
+        full_path = tests_path / test_file_path
 
         # Check if file already exists
         if full_path.exists() and not overwrite:
@@ -67,7 +68,7 @@ def write_test_file(
                 "status": "error",
                 "message": f"Error writing test file {test_file_path}: {e}",
                 "file_path": str(
-                    Path(ToolContext.get_required("output_path")) / test_file_path
+                    Path(ToolContext.get_required("tests_path")) / test_file_path
                 ),
                 "written": False,
             }
@@ -80,24 +81,24 @@ def list_test_files(
         str, Field(description="File pattern to match, e.g. '*.py' or 'test_*.py'")
     ] = "*.py",
 ) -> str:
-    """List all test files in the output folder matching the given pattern."""
+    """List test files in the copied project's tests folder matching the given pattern."""
     try:
-        output_path = Path(ToolContext.get_required("output_path"))
+        tests_path = Path(ToolContext.get_required("tests_path"))
 
-        if not output_path.exists():
+        if not tests_path.exists():
             return json.dumps(
                 {
                     "status": "success",
-                    "message": "Output folder does not exist yet",
+                    "message": "Tests folder does not exist yet",
                     "files": [],
                     "count": 0,
                 }
             )
 
         files = []
-        for file_path in output_path.rglob(pattern):
+        for file_path in tests_path.rglob(pattern):
             if file_path.is_file():
-                relative_path = file_path.relative_to(output_path)
+                relative_path = file_path.relative_to(tests_path)
                 files.append(str(relative_path))
 
         return json.dumps(
@@ -123,13 +124,13 @@ def list_test_files(
 @tool
 def read_test_file(
     test_file_path: Annotated[
-        str, Field(description="Path relative to the output folder")
+        str, Field(description="Path relative to the tests folder")
     ],
 ) -> str:
-    """Read a test file from the output folder and return its content with metadata."""
+    """Read a test file from the copied project's tests folder and return its content with metadata."""
     try:
-        output_path = Path(ToolContext.get_required("output_path"))
-        file_path = output_path / test_file_path
+        tests_path = Path(ToolContext.get_required("tests_path"))
+        file_path = tests_path / test_file_path
 
         if not file_path.exists():
             return json.dumps(
@@ -161,7 +162,7 @@ def read_test_file(
                 "status": "error",
                 "message": f"Error reading test file {test_file_path}: {e}",
                 "file_path": str(
-                    Path(ToolContext.get_required("output_path")) / test_file_path
+                    Path(ToolContext.get_required("tests_path")) / test_file_path
                 ),
                 "content": None,
             }
@@ -171,13 +172,13 @@ def read_test_file(
 @tool
 def delete_test_file(
     test_file_path: Annotated[
-        str, Field(description="Path relative to the output folder")
+        str, Field(description="Path relative to the tests folder")
     ],
 ) -> str:
-    """Delete a test file from the output folder and return status information."""
+    """Delete a test file from the copied project's tests folder and return status information."""
     try:
-        output_path = Path(ToolContext.get_required("output_path"))
-        file_path = output_path / test_file_path
+        tests_path = Path(ToolContext.get_required("tests_path"))
+        file_path = tests_path / test_file_path
 
         if not file_path.exists():
             return json.dumps(
@@ -206,7 +207,7 @@ def delete_test_file(
                 "status": "error",
                 "message": f"Error deleting test file {test_file_path}: {e}",
                 "file_path": str(
-                    Path(ToolContext.get_required("output_path")) / test_file_path
+                    Path(ToolContext.get_required("tests_path")) / test_file_path
                 ),
                 "deleted": False,
             }
