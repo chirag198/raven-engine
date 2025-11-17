@@ -14,6 +14,7 @@ class AgentName(str, Enum):
     TEST_GENERATOR = "test_generator"
     TEST_OPTIMIZER = "test_optimizer"
     TEST_EXECUTOR = "test_executor"
+    VULNERABILITY_REMEDIATOR = "vulnerability_remediator"
 
 
 class WorkflowName(str, Enum):
@@ -24,3 +25,4 @@ class WorkflowName(str, Enum):
 
     # Workflows
     TEST_ENGINEER = "test_engineer"
+    VULNERABILITY_REMEDIATION = "vulnerability_remediation"

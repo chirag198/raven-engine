@@ -55,6 +55,68 @@ def read_sarif_report() -> str:
 
 
 @tool
+def read_latest_sarif_report() -> str:
+    """Read the most recently modified SARIF report from the reports directory."""
+    try:
+        output_path = Path(ToolContext.get_required("output_path"))
+        reports_dir = output_path / "reports"
+
+        if not reports_dir.exists() or not reports_dir.is_dir():
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": f"Reports directory not found at {reports_dir}",
+                    "file_path": None,
+                    "content": None,
+                }
+            )
+
+        sarif_files = [p for p in reports_dir.glob("*.sarif") if p.is_file()]
+        if not sarif_files:
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": f"No SARIF files found in {reports_dir}",
+                    "file_path": None,
+                    "content": None,
+                }
+            )
+
+        latest_file = max(sarif_files, key=lambda path: path.stat().st_mtime)
+
+        with open(latest_file, encoding="utf-8") as f:
+            sarif_content = json.load(f)
+
+        return json.dumps(
+            {
+                "status": "success",
+                "message": f"Successfully read latest SARIF report: {latest_file.name}",
+                "file_path": str(latest_file),
+                "content": sarif_content,
+            }
+        )
+
+    except json.JSONDecodeError as e:
+        return json.dumps(
+            {
+                "status": "error",
+                "message": f"Invalid JSON in SARIF report: {e}",
+                "file_path": None,
+                "content": None,
+            }
+        )
+    except Exception as e:
+        return json.dumps(
+            {
+                "status": "error",
+                "message": f"Error reading latest SARIF report: {e}",
+                "file_path": None,
+                "content": None,
+            }
+        )
+
+
+@tool
 def save_sarif_report(
     sarif_content: Annotated[
         str, Field(description="SARIF report content as JSON string to save")

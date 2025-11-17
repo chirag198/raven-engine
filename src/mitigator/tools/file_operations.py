@@ -123,3 +123,76 @@ def read_input_file(
                 "content": None,
             }
         )
+
+
+@tool
+def write_input_file(
+    relative_path: Annotated[
+        str,
+        Field(
+            description=(
+                "Path relative to the copied project root, e.g. 'app/views.py'"
+            )
+        ),
+    ],
+    content: Annotated[
+        str, Field(description="Full file content to write to the given path")
+    ],
+) -> str:
+    """Write content to a file within the copied project directory."""
+    try:
+        project_root = Path(ToolContext.get_required("copied_project_path")).resolve()
+        relative_path_obj = Path(relative_path)
+
+        if relative_path_obj.is_absolute():
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": "Relative path must not be absolute",
+                    "file_path": str(relative_path_obj),
+                    "written": False,
+                }
+            )
+
+        target_path = (project_root / relative_path_obj).resolve()
+
+        try:
+            target_path.relative_to(project_root)
+        except ValueError:
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": "Target path escapes the copied project directory",
+                    "file_path": str(target_path),
+                    "written": False,
+                }
+            )
+
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+
+        with open(target_path, "w", encoding="utf-8") as f:
+            f.write(content)
+
+        return json.dumps(
+            {
+                "status": "success",
+                "message": f"Successfully wrote file: {relative_path}",
+                "file_path": str(target_path),
+                "written": True,
+                "file_size": target_path.stat().st_size,
+                "line_count": len(content.splitlines()),
+            }
+        )
+
+    except Exception as e:
+        fallback_path = (
+            Path(ToolContext.get_required("copied_project_path")) / relative_path
+        )
+        return json.dumps(
+            {
+                "status": "error",
+                "message": f"Error writing file {relative_path}: {e}",
+                "file_path": str(fallback_path),
+                "written": False,
+            }
+        )

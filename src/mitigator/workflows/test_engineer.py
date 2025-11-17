@@ -14,6 +14,9 @@ from src.mitigator.agents.pre_processor import create_pre_processor
 from src.mitigator.agents.test_executor import create_test_executor
 from src.mitigator.agents.test_generator import create_test_generator
 from src.mitigator.agents.test_optimizer import create_test_optimizer
+from src.mitigator.agents.vulnerability_remediator import (
+    create_vulnerability_remediator,
+)
 from src.mitigator.config.models.mitigation_config import MitigationConfig
 from src.mitigator.processor.dependency_resolver.factory import install_dependencies
 from src.mitigator.tools.core.context import ToolContext
@@ -29,7 +32,7 @@ class TestEngineerState(TypedDict):
 
 
 class TestEngineerWorkflow(WorkflowBase):
-    """Test Engineer workflow that orchestrates the four-agent pipeline."""
+    """Test Engineer workflow that orchestrates the five-agent pipeline."""
 
     def __init__(self, config: MitigationConfig) -> None:
         """Initialize the Test Engineer workflow.
@@ -133,11 +136,12 @@ class TestEngineerWorkflow(WorkflowBase):
     async def run_workflow(self) -> None:
         """Run the Test Engineer workflow using LangGraph.
 
-        This workflow orchestrates four agents in sequence:
+        This workflow orchestrates five agents in sequence:
         1. Pre-processor: Analyzes SARIF reports and traces vulnerabilities
         2. Test Generator: Creates targeted test cases
         3. Test Optimizer: Validates and fixes test syntax
         4. Test Executor: Runs tests and fixes failures
+        5. Vulnerability Remediator: Applies code fixes based on updated findings
         """
         logger.info("Starting Test Engineer workflow")
 
@@ -149,6 +153,9 @@ class TestEngineerWorkflow(WorkflowBase):
         test_generator: Any = create_test_generator(language=self.language)
         test_optimizer: Any = create_test_optimizer(language=self.language)
         test_executor: Any = create_test_executor(language=self.language)
+        vulnerability_remediator: Any = create_vulnerability_remediator(
+            language=self.language
+        )
 
         # Define node functions that wrap agents
         def pre_processor_node(state: TestEngineerState) -> dict:
@@ -175,6 +182,12 @@ class TestEngineerWorkflow(WorkflowBase):
             result = test_executor.invoke({})  # type: ignore
             return {"messages": state["messages"] + [str(result)]}
 
+        def vulnerability_remediator_node(state: TestEngineerState) -> dict:
+            """Vulnerability remediator node: Apply security fixes."""
+            logger.info("Running vulnerability remediator agent")
+            result = vulnerability_remediator.invoke({})  # type: ignore
+            return {"messages": state["messages"] + [str(result)]}
+
         # Build the graph
         workflow = StateGraph(TestEngineerState)
 
@@ -183,13 +196,15 @@ class TestEngineerWorkflow(WorkflowBase):
         workflow.add_node("test_generator", test_generator_node)
         workflow.add_node("test_optimizer", test_optimizer_node)
         workflow.add_node("test_executor", test_executor_node)
+        workflow.add_node("vulnerability_remediator", vulnerability_remediator_node)
 
         # Add edges for the linear workflow
         workflow.add_edge(START, "pre_processor")
         workflow.add_edge("pre_processor", "test_generator")
         workflow.add_edge("test_generator", "test_optimizer")
         workflow.add_edge("test_optimizer", "test_executor")
-        workflow.add_edge("test_executor", END)
+        workflow.add_edge("test_executor", "vulnerability_remediator")
+        workflow.add_edge("vulnerability_remediator", END)
 
         # Set up checkpointer for persistence
         checkpoint_db = str(self.checkpoint_dir / "workflow.db")

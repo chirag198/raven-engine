@@ -6,6 +6,9 @@ from src.mitigator.config.load_config import load_config
 from src.mitigator.config.models.mitigation_config import MitigationConfig
 from src.mitigator.workflows.base import WorkflowBase
 from src.mitigator.workflows.test_engineer import TestEngineerWorkflow
+from src.mitigator.workflows.vulnerability_remediator import (
+    VulnerabilityRemediationWorkflow,
+)
 
 logger = get_logger(__name__)
 
@@ -67,4 +70,8 @@ class WorkflowFactory:
 WorkflowFactory.register_workflow(
     workflow_name=str(WorkflowName.TEST_ENGINEER),
     workflow_class=TestEngineerWorkflow,
+)
+WorkflowFactory.register_workflow(
+    workflow_name=str(WorkflowName.VULNERABILITY_REMEDIATION),
+    workflow_class=VulnerabilityRemediationWorkflow,
 )
