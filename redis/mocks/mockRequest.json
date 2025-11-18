@@ -1,0 +1,110 @@
+{
+  "scan_requests": [
+    {
+      "id": "scan_001",
+      "timestamp": "2024-11-13T10:00:00Z",
+      "scan_type": "nmap",
+      "target": "http://target:80",
+      "parameters": {
+        "scan_type": "quick",
+        "ports": "1-1000",
+        "timing": "T4"
+      },
+      "results": {
+        "status": "completed",
+        "vulnerabilities": [
+          {
+            "title": "Open SSH Port",
+            "severity": "medium",
+            "description": "SSH service running on port 22",
+            "location": "target:22",
+            "recommendation": "Ensure SSH is properly configured with key-based auth"
+          }
+        ],
+        "scan_duration": 45,
+        "ports_found": ["22/tcp", "80/tcp", "3306/tcp"]
+      }
+    },
+    {
+      "id": "scan_002", 
+      "timestamp": "2024-11-13T10:15:00Z",
+      "scan_type": "nikto",
+      "target": "http://target:80",
+      "parameters": {
+        "tuning": "x",
+        "format": "txt"
+      },
+      "results": {
+        "status": "completed",
+        "vulnerabilities": [
+          {
+            "title": "Vulnerable Page Detected: /sqli.php",
+            "severity": "high",
+            "description": "SQL injection test page accessible",
+            "location": "http://target:80/sqli.php",
+            "recommendation": "Remove test pages from production"
+          },
+          {
+            "title": "Missing Security Headers",
+            "severity": "medium", 
+            "description": "Missing headers: X-Frame-Options, CSP",
+            "location": "http://target:80",
+            "recommendation": "Implement security headers"
+          }
+        ],
+        "scan_duration": 120
+      }
+    },
+    {
+      "id": "scan_003",
+      "timestamp": "2024-11-13T10:30:00Z", 
+      "scan_type": "xss",
+      "target": "http://target:80",
+      "parameters": {
+        "test_forms": true,
+        "payloads": ["<script>alert('XSS')</script>", "<img src=x onerror=alert(1)>"]
+      },
+      "results": {
+        "status": "completed",
+        "vulnerabilities": [
+          {
+            "title": "Reflected XSS Vulnerability",
+            "severity": "high",
+            "description": "XSS payload reflected in /xss.php",
+            "location": "http://target:80/xss.php?q=<script>alert('XSS')</script>",
+            "recommendation": "Implement output encoding and CSP"
+          }
+        ],
+        "scan_duration": 30
+      }
+    }
+  ],
+  "user_sessions": [
+    {
+      "session_id": "sess_001",
+      "user_ip": "192.168.1.100",
+      "timestamp": "2024-11-13T09:45:00Z",
+      "scan_count": 3,
+      "last_scan": "scan_003"
+    },
+    {
+      "session_id": "sess_002", 
+      "user_ip": "192.168.1.101",
+      "timestamp": "2024-11-13T09:50:00Z",
+      "scan_count": 1,
+      "last_scan": "scan_001"
+    }
+  ],
+  "system_metrics": {
+    "total_scans": 156,
+    "scans_today": 12,
+    "active_sessions": 2,
+    "avg_scan_duration": 65,
+    "top_vulnerabilities": [
+      "SQL Injection",
+      "XSS",
+      "Missing Security Headers",
+      "Open Ports"
+    ]
+  }
+}
