@@ -10,14 +10,13 @@ COPY redis_manager.py /usr/local/bin/redis_manager.py
 COPY mocks/ /mocks/
 
 # Make scripts executable
-RUN chmod +x /usr/local/bin/init-redis.sh
-RUN chmod +x /mocks/populate_redis.py
-RUN chmod +x /mocks/cleanup_redis.py
+RUN chmod +x /usr/local/bin/init-redis.sh && \
+    chmod +x /mocks/populate_redis.py && \
+    chmod +x /mocks/cleanup_redis.py
 
-# Create Redis user and directories
-RUN addgroup -g 999 redis && adduser -D -s /bin/sh -u 999 -G redis redis
+# Create directories and set permissions (redis user already exists)
 RUN mkdir -p /data /var/log/redis && \
-    chown -R redis:redis /data /var/log/redis
+    chown -R redis:redis /data /var/log/redis /etc/redis /mocks /usr/local/bin/init-redis.sh
 
 # Expose Redis port (only within Docker network)
 EXPOSE 6379

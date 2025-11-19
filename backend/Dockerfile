@@ -1,50 +1,46 @@
-FROM kalilinux/kali-rolling
-
-# Use multiple mirrors for reliability
-RUN echo "deb http://http.kali.org/kali kali-rolling main non-free contrib" > /etc/apt/sources.list && \
-    echo "deb http://archive-4.kali.org/kali kali-rolling main non-free contrib" >> /etc/apt/sources.list
+FROM debian:bookworm-slim
 
 # ========================================
-# SYSTEM PACKAGES (CHANGES RARELY)
+# SYSTEM PACKAGES
 # ========================================
-RUN apt-get update --fix-missing && \
+RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      python3 \
-      python3-venv \
-      python3-pip \
-      nmap \
-      nikto \
-      sqlmap \
-      dirb \
-      curl \
-      ca-certificates \
-      procps \
+      python3 python3-pip python3-venv \
+      curl ca-certificates procps \
+      nmap sqlmap dirb \
+      git perl \
+      libnet-ssleay-perl libio-socket-ssl-perl liblwp-protocol-https-perl \
       && apt-get clean \
       && rm -rf /var/lib/apt/lists/*
 
 # ========================================
-# PYTHON ENVIRONMENT (CHANGES RARELY)
+# INSTALL NIKTO (from GitHub)
+# ========================================
+RUN git clone https://github.com/sullo/nikto /opt/nikto
+ENV PATH="/opt/nikto:${PATH}"
+
+# ========================================
+# PYTHON ENV
 # ========================================
 RUN python3 -m venv /opt/venv && \
-    /opt/venv/bin/pip install --no-cache-dir --upgrade pip
+    /opt/venv/bin/pip install --upgrade pip
 
-# Copy requirements first (for better caching)
 COPY requirements.txt /tmp/requirements.txt
-RUN /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+RUN /opt/venv/bin/pip install -r /tmp/requirements.txt
 
-# Add venv to PATH
 ENV PATH="/opt/venv/bin:${PATH}"
 
 # ========================================
-# APPLICATION SETUP (CHANGES OFTEN)
+# APPLICATION FILES
 # ========================================
 WORKDIR /app
 
-# Copy application files (this layer will rebuild when code changes)
 COPY app.py scanner.py ./
 COPY scanners/ ./scanners/
 
-# Add health check
+# ========================================
+# HEALTHCHECK + START
+# ========================================
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
   CMD curl -f http://localhost:8000/ || exit 1
 
