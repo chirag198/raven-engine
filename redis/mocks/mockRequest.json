@@ -1,110 +1,98 @@
 {
   "scan_requests": [
     {
-      "id": "scan_001",
-      "timestamp": "2024-11-13T10:00:00Z",
-      "scan_type": "nmap",
+      "user_id": "user_001",
+      "project_id": "proj_web_001", 
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web001",
       "target": "http://target:80",
-      "parameters": {
-        "scan_type": "quick",
-        "ports": "1-1000",
-        "timing": "T4"
-      },
-      "results": {
-        "status": "completed",
-        "vulnerabilities": [
-          {
-            "title": "Open SSH Port",
-            "severity": "medium",
-            "description": "SSH service running on port 22",
-            "location": "target:22",
-            "recommendation": "Ensure SSH is properly configured with key-based auth"
-          }
-        ],
-        "scan_duration": 45,
-        "ports_found": ["22/tcp", "80/tcp", "3306/tcp"]
-      }
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/custom_wordlist.txt", "/uploads/web_config.json"],
+      "scantype": "web_scan"
     },
     {
-      "id": "scan_002", 
-      "timestamp": "2024-11-13T10:15:00Z",
-      "scan_type": "nikto",
-      "target": "http://target:80",
-      "parameters": {
-        "tuning": "x",
-        "format": "txt"
-      },
-      "results": {
-        "status": "completed",
-        "vulnerabilities": [
-          {
-            "title": "Vulnerable Page Detected: /sqli.php",
-            "severity": "high",
-            "description": "SQL injection test page accessible",
-            "location": "http://target:80/sqli.php",
-            "recommendation": "Remove test pages from production"
-          },
-          {
-            "title": "Missing Security Headers",
-            "severity": "medium", 
-            "description": "Missing headers: X-Frame-Options, CSP",
-            "location": "http://target:80",
-            "recommendation": "Implement security headers"
-          }
-        ],
-        "scan_duration": 120
-      }
+      "user_id": "user_002",
+      "project_id": "proj_sys_001",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys001", 
+      "target": "192.168.1.100",
+      "sql_path": "/var/lib/scanner/sql/system_queries.sql",
+      "custom_files": ["/uploads/nmap_scripts.nse"],
+      "scantype": "system_scan",
+      "depth": 1
     },
     {
-      "id": "scan_003",
-      "timestamp": "2024-11-13T10:30:00Z", 
-      "scan_type": "xss",
-      "target": "http://target:80",
-      "parameters": {
-        "test_forms": true,
-        "payloads": ["<script>alert('XSS')</script>", "<img src=x onerror=alert(1)>"]
-      },
-      "results": {
-        "status": "completed",
-        "vulnerabilities": [
-          {
-            "title": "Reflected XSS Vulnerability",
-            "severity": "high",
-            "description": "XSS payload reflected in /xss.php",
-            "location": "http://target:80/xss.php?q=<script>alert('XSS')</script>",
-            "recommendation": "Implement output encoding and CSP"
-          }
-        ],
-        "scan_duration": 30
-      }
+      "user_id": "user_003",
+      "project_id": "proj_code_001",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.code001",
+      "target": "/var/app/source_code",
+      "sql_path": "/var/lib/scanner/sql/code_analysis.sql", 
+      "custom_files": ["/uploads/code_rules.xml", "/uploads/custom_patterns.txt"],
+      "scantype": "code_scan"
+    },
+    {
+      "user_id": "user_001",
+      "project_id": "proj_sys_002",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web001",
+      "target": "target",
+      "sql_path": "/var/lib/scanner/sql/system_queries.sql",
+      "custom_files": [],
+      "scantype": "system_scan",
+      "depth": 2
+    },
+    {
+      "user_id": "user_004", 
+      "project_id": "proj_web_002",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web002",
+      "target": "https://target:443",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/ssl_config.json"],
+      "scantype": "web_scan"
+    },
+    {
+      "user_id": "user_005",
+      "project_id": "proj_sys_003", 
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys003",
+      "target": "192.168.1.0/24",
+      "sql_path": "/var/lib/scanner/sql/network_queries.sql",
+      "custom_files": ["/uploads/vuln_scripts.nse", "/uploads/custom_ports.txt"],
+      "scantype": "system_scan",
+      "depth": 3
+    },
+    {
+      "user_id": "user_002",
+      "project_id": "proj_code_002",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys001",
+      "target": "/home/projects/webapp_source",
+      "sql_path": "/var/lib/scanner/sql/code_analysis.sql",
+      "custom_files": ["/uploads/security_rules.json"],
+      "scantype": "code_scan"
+    },
+    {
+      "user_id": "user_006",
+      "project_id": "proj_web_003",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web003", 
+      "target": "http://target:8080",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/custom_headers.txt", "/uploads/injection_payloads.txt"],
+      "scantype": "web_scan"
+    },
+    {
+      "user_id": "user_007",
+      "project_id": "proj_sys_004",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys004",
+      "target": "10.0.0.50",
+      "sql_path": "/var/lib/scanner/sql/system_queries.sql", 
+      "custom_files": ["/uploads/custom_timing.conf"],
+      "scantype": "system_scan",
+      "depth": 1
+    },
+    {
+      "user_id": "user_003",
+      "project_id": "proj_code_003",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.code001",
+      "target": "/opt/applications/api_source",
+      "sql_path": "/var/lib/scanner/sql/api_analysis.sql",
+      "custom_files": ["/uploads/api_patterns.txt", "/uploads/security_config.yaml"],
+      "scantype": "code_scan"
     }
-  ],
-  "user_sessions": [
-    {
-      "session_id": "sess_001",
-      "user_ip": "192.168.1.100",
-      "timestamp": "2024-11-13T09:45:00Z",
-      "scan_count": 3,
-      "last_scan": "scan_003"
-    },
-    {
-      "session_id": "sess_002", 
-      "user_ip": "192.168.1.101",
-      "timestamp": "2024-11-13T09:50:00Z",
-      "scan_count": 1,
-      "last_scan": "scan_001"
-    }
-  ],
-  "system_metrics": {
-    "total_scans": 156,
-    "scans_today": 12,
-    "active_sessions": 2,
-    "avg_scan_duration": 65,
-    "top_vulnerabilities": [
-      "SQL Injection",
-      "XSS",
-      "Missing Security Headers",
-      "Open Ports"
-    ]
-  }
+  ]
 }

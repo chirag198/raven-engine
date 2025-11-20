@@ -1,0 +1,699 @@
+=== File Contents ===
+
+Dockerfile="FROM redis:7-alpine
+
+# Install Python for management scripts
+RUN apk add --no-cache python3 py3-pip py3-redis
+
+# Copy Redis configuration and scripts
+COPY redis.conf /etc/redis/redis.conf
+COPY init-redis.sh /usr/local/bin/init-redis.sh
+COPY redis_manager.py /usr/local/bin/redis_manager.py
+COPY mocks/ /mocks/
+
+# Make scripts executable
+RUN chmod +x /usr/local/bin/init-redis.sh && \
+    chmod +x /mocks/populate_redis.py && \
+    chmod +x /mocks/cleanup_redis.py
+
+# Create directories and set permissions (redis user already exists)
+RUN mkdir -p /data /var/log/redis && \
+    chown -R redis:redis /data /var/log/redis /etc/redis /mocks /usr/local/bin/init-redis.sh
+
+# Expose Redis port (only within Docker network)
+EXPOSE 6379
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+  CMD redis-cli ping || exit 1
+
+# Switch to redis user
+USER redis
+
+# Start Redis with custom config
+CMD [\"redis-server\", \"/etc/redis/redis.conf\"]"
+
+init-redis.sh="#!/bin/sh
+
+echo \"================================================\"
+echo \"REDIS CACHE SERVER INITIALIZATION\"
+echo \"================================================\"
+echo \"Redis Version: $(redis-server --version)\"
+echo \"Configuration: /etc/redis/redis.conf\"
+echo \"Data Directory: /data\"
+echo \"Network: Internal Docker network only\"
+echo \"================================================\"
+
+# Create log file
+touch /var/log/redis/redis-server.log
+
+# Start Redis server
+exec redis-server /etc/redis/redis.conf"
+
+notes.txt="# View all keys
+docker exec redis-cache redis-cli keys \"*\"
+
+# Check TTL of keys
+docker exec redis-cache redis-cli ttl \"scan:result:nmap:scan_001\"
+
+# Get Redis stats
+docker exec redis-cache redis-cli info keyspace
+
+# View specific data
+docker exec redis-cache redis-cli get \"system:population_info\"
+
+
+
+
+
+
+
+
+# Run cleanup script
+docker exec redis-cache python3 /mocks/cleanup_redis.py
+
+# Or manually delete all keys
+docker exec redis-cache redis-cli flushall"
+
+redis.conf="# Redis Configuration for BlackFlag Scanner
+# =========================================
+
+# Network Configuration
+bind 0.0.0.0
+port 6379
+timeout 300
+tcp-keepalive 300
+
+# General Configuration
+daemonize no
+supervised no
+pidfile /var/run/redis/redis-server.pid
+loglevel notice
+logfile /var/log/redis/redis-server.log
+
+# Persistence Configuration
+save 900 1
+save 300 10
+save 60 10000
+stop-writes-on-bgsave-error yes
+rdbcompression yes
+rdbchecksum yes
+dbfilename dump.rdb
+dir /data
+
+# Memory Configuration
+maxmemory 512mb
+maxmemory-policy allkeys-lru
+
+# AUTO-EXPIRATION SETTINGS (48 hours = 172800 seconds)
+# Default TTL for all keys (48 hours)
+# This will be set programmatically for each key
+
+# Performance Tuning
+tcp-backlog 511
+databases 16
+hz 10
+
+# Slow Log Configuration
+slowlog-log-slower-than 10000
+slowlog-max-len 128
+
+# Client Configuration
+timeout 0
+tcp-keepalive 300
+
+# Key Expiration Configuration
+# Enable keyspace notifications for expired keys
+notify-keyspace-events Ex
+
+# Lazy expiration settings
+lazyfree-lazy-eviction yes
+lazyfree-lazy-expire yes
+lazyfree-lazy-server-del yes"
+
+redis_manager.py="#!/usr/bin/env python3
+\"\"\"
+Redis Data Manager for BlackFlag Scanner
+Handles automatic expiration and data management
+\"\"\"
+
+import redis
+import json
+import logging
+from datetime import datetime, timedelta
+from typing import Dict, List, Optional
+
+logger = logging.getLogger(__name__)
+
+class RedisDataManager:
+    def __init__(self, host='redis-cache', port=6379, db=0):
+        self.host = host
+        self.port = port
+        self.db = db
+        self.client = None
+        self.TTL_48_HOURS = 48 * 60 * 60  # 48 hours in seconds
+        self.connect()
+    
+    def connect(self):
+        \"\"\"Connect to Redis server\"\"\"
+        try:
+            self.client = redis.Redis(
+                host=self.host,
+                port=self.port,
+                db=self.db,
+                decode_responses=True,
+                socket_connect_timeout=5
+            )
+            self.client.ping()
+            logger.info(f\"Connected to Redis at {self.host}:{self.port}\")
+        except Exception as e:
+            logger.error(f\"Failed to connect to Redis: {e}\")
+            self.client = None
+    
+    def store_scan_result(self, scan_type: str, target: str, result: dict) -> bool:
+        \"\"\"Store scan result with automatic 48-hour expiration\"\"\"
+        if not self.client:
+            return False
+        
+        try:
+            # Generate unique scan ID
+            scan_id = f\"{scan_type}_{target.replace('://', '_').replace(':', '_')}_{int(datetime.now().timestamp())}\"
+            
+            # Prepare scan data
+            scan_data = {
+                \"id\": scan_id,
+                \"scan_type\": scan_type,
+                \"target\": target,
+                \"timestamp\": datetime.now().isoformat(),
+                \"results\": result,
+                \"ttl\": self.TTL_48_HOURS
+            }
+            
+            # Store with automatic expiration
+            scan_key = f\"scan:result:{scan_type}:{scan_id}\"
+            success = self.client.setex(scan_key, self.TTL_48_HOURS, json.dumps(scan_data))
+            
+            if success:
+                # Add to recent scans
+                self._add_to_recent_scans(scan_id, scan_type, target)
+                logger.info(f\"Stored scan result: {scan_key} (expires in 48h)\")
+                return True
+            
+        except Exception as e:
+            logger.error(f\"Failed to store scan result: {e}\")
+        
+        return False
+    
+    def get_scan_result(self, scan_type: str, scan_id: str) -> Optional[dict]:
+        \"\"\"Retrieve scan result\"\"\"
+        if not self.client:
+            return None
+        
+        try:
+            scan_key = f\"scan:result:{scan_type}:{scan_id}\"
+            data = self.client.get(scan_key)
+            if data:
+                return json.loads(data)
+        except Exception as e:
+            logger.error(f\"Failed to retrieve scan result: {e}\")
+        
+        return None
+    
+    def get_recent_scans(self, limit: int = 10) -> List[dict]:
+        \"\"\"Get recent scans\"\"\"
+        if not self.client:
+            return []
+        
+        try:
+            recent_scans = self.client.lrange(\"scans:recent\", 0, limit - 1)
+            return [json.loads(scan) for scan in recent_scans]
+        except Exception as e:
+            logger.error(f\"Failed to get recent scans: {e}\")
+            return []
+    
+    def _add_to_recent_scans(self, scan_id: str, scan_type: str, target: str):
+        \"\"\"Add scan to recent scans list\"\"\"
+        try:
+            scan_summary = {
+                \"id\": scan_id,
+                \"type\": scan_type,
+                \"target\": target,
+                \"timestamp\": datetime.now().isoformat()
+            }
+            
+            self.client.lpush(\"scans:recent\", json.dumps(scan_summary))
+            self.client.ltrim(\"scans:recent\", 0, 99)  # Keep only last 100
+            self.client.expire(\"scans:recent\", self.TTL_48_HOURS)
+            
+        except Exception as e:
+            logger.error(f\"Failed to add to recent scans: {e}\")
+    
+    def cleanup_expired_keys(self) -> int:
+        \"\"\"Manually clean up expired keys\"\"\"
+        if not self.client:
+            return 0
+        
+        try:
+            patterns = [\"scan:*\", \"session:*\", \"metrics:*\"]
+            deleted_count = 0
+            
+            for pattern in patterns:
+                keys = self.client.keys(pattern)
+                for key in keys:
+                    ttl = self.client.ttl(key)
+                    if ttl == -2:  # Key doesn't exist
+                        continue
+                    elif ttl == -1:  # Key exists but no expiration
+                        # Set expiration for keys without TTL
+                        self.client.expire(key, self.TTL_48_HOURS)
+            
+            logger.info(f\"Cleanup completed, processed {len(keys)} keys\")
+            return deleted_count
+            
+        except Exception as e:
+            logger.error(f\"Cleanup failed: {e}\")
+            return 0
+    
+    def get_stats(self) -> dict:
+        \"\"\"Get Redis statistics\"\"\"
+        if not self.client:
+            return {}
+        
+        try:
+            info = self.client.info()
+            
+            # Count keys by pattern
+            scan_keys = len(self.client.keys(\"scan:*\"))
+            session_keys = len(self.client.keys(\"session:*\"))
+            metric_keys = len(self.client.keys(\"metrics:*\"))
+            
+            return {
+                \"memory_used\": info.get('used_memory_human', 'N/A'),
+                \"total_keys\": info.get('db0', {}).get('keys', 0),
+                \"scan_keys\": scan_keys,
+                \"session_keys\": session_keys,
+                \"metric_keys\": metric_keys,
+                \"expired_keys\": info.get('expired_keys', 0),
+                \"uptime\": info.get('uptime_in_seconds', 0)
+            }
+        except Exception as e:
+            logger.error(f\"Failed to get stats: {e}\")
+            return {}
+
+# Global manager instance
+redis_manager = RedisDataManager()"
+
+mocks\cleanup_redis.py="#!/usr/bin/env python3
+\"\"\"
+Redis Cleanup Script
+Manually clean up expired or old data
+\"\"\"
+
+import redis
+import json
+import sys
+from datetime import datetime, timedelta
+
+REDIS_HOST = 'localhost'  # Change to 'redis-cache' when running in Docker
+REDIS_PORT = 6379
+REDIS_DB = 0
+
+def connect_redis():
+    \"\"\"Connect to Redis server\"\"\"
+    try:
+        r = redis.Redis(
+            host=REDIS_HOST,
+            port=REDIS_PORT,
+            db=REDIS_DB,
+            decode_responses=True
+        )
+        r.ping()
+        print(f\"✅ Connected to Redis at {REDIS_HOST}:{REDIS_PORT}\")
+        return r
+    except Exception as e:
+        print(f\"❌ Failed to connect to Redis: {e}\")
+        sys.exit(1)
+
+def cleanup_expired_data(redis_client):
+    \"\"\"Clean up expired data manually\"\"\"
+    print(\"🧹 Cleaning up expired data...\")
+    
+    patterns_to_clean = [
+        \"scan:*\",
+        \"session:*\", 
+        \"metrics:*\",
+        \"scans:recent\",
+        \"sessions:active\"
+    ]
+    
+    total_deleted = 0
+    for pattern in patterns_to_clean:
+        keys = redis_client.keys(pattern)
+        if keys:
+            deleted = redis_client.delete(*keys)
+            total_deleted += deleted
+            print(f\"  ✓ Deleted {deleted} keys matching '{pattern}'\")
+    
+    print(f\"🗑️  Total keys deleted: {total_deleted}\")
+    return total_deleted
+
+def get_redis_stats(redis_client):
+    \"\"\"Get current Redis statistics\"\"\"
+    print(\"\n📊 Current Redis Statistics:\")
+    
+    info = redis_client.info()
+    print(f\"  • Used Memory: {info.get('used_memory_human', 'N/A')}\")
+    print(f\"  • Total Keys: {info.get('db0', {}).get('keys', 0) if 'db0' in info else 0}\")
+    print(f\"  • Expired Keys: {info.get('expired_keys', 0)}\")
+    print(f\"  • Evicted Keys: {info.get('evicted_keys', 0)}\")
+    
+    # Check population info if exists
+    try:
+        pop_info = redis_client.get(\"system:population_info\")
+        if pop_info:
+            data = json.loads(pop_info)
+            print(f\"  • Last Populated: {data.get('populated_at', 'Unknown')}\")
+            print(f\"  • Expires At: {data.get('expires_at', 'Unknown')}\")
+    except:
+        print(\"  • No population info found\")
+
+def main():
+    \"\"\"Main cleanup function\"\"\"
+    print(\"🧹 BlackFlag Redis Cleanup Tool\")
+    print(\"=\" * 40)
+    
+    redis_client = connect_redis()
+    
+    # Show current stats
+    get_redis_stats(redis_client)
+    
+    # Ask for confirmation
+    print(\"\n⚠️  This will delete ALL scan data, sessions, and metrics!\")
+    confirm = input(\"Are you sure you want to proceed? (yes/no): \")
+    
+    if confirm.lower() == 'yes':
+        deleted_count = cleanup_expired_data(redis_client)
+        print(f\"\n✅ Cleanup completed! Deleted {deleted_count} keys.\")
+        
+        # Show stats after cleanup
+        get_redis_stats(redis_client)
+    else:
+        print(\"❌ Cleanup cancelled.\")
+
+if __name__ == \"__main__\":
+    main()"
+
+mocks\mockRequest.json="{
+  \"scan_requests\": [
+    {
+      \"user_id\": \"user_001\",
+      \"project_id\": \"proj_web_001\", 
+      \"auth_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web001\",
+      \"target\": \"http://target:80\",
+      \"sql_path\": \"/var/lib/scanner/sql/web_queries.sql\",
+      \"custom_files\": [\"/uploads/custom_wordlist.txt\", \"/uploads/web_config.json\"],
+      \"scantype\": \"web_scan\"
+    },
+    {
+      \"user_id\": \"user_002\",
+      \"project_id\": \"proj_sys_001\",
+      \"auth_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys001\", 
+      \"target\": \"192.168.1.100\",
+      \"sql_path\": \"/var/lib/scanner/sql/system_queries.sql\",
+      \"custom_files\": [\"/uploads/nmap_scripts.nse\"],
+      \"scantype\": \"system_scan\",
+      \"depth\": 1
+    },
+    {
+      \"user_id\": \"user_003\",
+      \"project_id\": \"proj_code_001\",
+      \"auth_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.code001\",
+      \"target\": \"/var/app/source_code\",
+      \"sql_path\": \"/var/lib/scanner/sql/code_analysis.sql\", 
+      \"custom_files\": [\"/uploads/code_rules.xml\", \"/uploads/custom_patterns.txt\"],
+      \"scantype\": \"code_scan\"
+    },
+    {
+      \"user_id\": \"user_001\",
+      \"project_id\": \"proj_sys_002\",
+      \"auth_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web001\",
+      \"target\": \"target\",
+      \"sql_path\": \"/var/lib/scanner/sql/system_queries.sql\",
+      \"custom_files\": [],
+      \"scantype\": \"system_scan\",
+      \"depth\": 2
+    },
+    {
+      \"user_id\": \"user_004\", 
+      \"project_id\": \"proj_web_002\",
+      \"auth_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web002\",
+      \"target\": \"https://target:443\",
+      \"sql_path\": \"/var/lib/scanner/sql/web_queries.sql\",
+      \"custom_files\": [\"/uploads/ssl_config.json\"],
+      \"scantype\": \"web_scan\"
+    },
+    {
+      \"user_id\": \"user_005\",
+      \"project_id\": \"proj_sys_003\", 
+      \"auth_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys003\",
+      \"target\": \"192.168.1.0/24\",
+      \"sql_path\": \"/var/lib/scanner/sql/network_queries.sql\",
+      \"custom_files\": [\"/uploads/vuln_scripts.nse\", \"/uploads/custom_ports.txt\"],
+      \"scantype\": \"system_scan\",
+      \"depth\": 3
+    },
+    {
+      \"user_id\": \"user_002\",
+      \"project_id\": \"proj_code_002\",
+      \"auth_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys001\",
+      \"target\": \"/home/projects/webapp_source\",
+      \"sql_path\": \"/var/lib/scanner/sql/code_analysis.sql\",
+      \"custom_files\": [\"/uploads/security_rules.json\"],
+      \"scantype\": \"code_scan\"
+    },
+    {
+      \"user_id\": \"user_006\",
+      \"project_id\": \"proj_web_003\",
+      \"auth_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web003\", 
+      \"target\": \"http://target:8080\",
+      \"sql_path\": \"/var/lib/scanner/sql/web_queries.sql\",
+      \"custom_files\": [\"/uploads/custom_headers.txt\", \"/uploads/injection_payloads.txt\"],
+      \"scantype\": \"web_scan\"
+    },
+    {
+      \"user_id\": \"user_007\",
+      \"project_id\": \"proj_sys_004\",
+      \"auth_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys004\",
+      \"target\": \"10.0.0.50\",
+      \"sql_path\": \"/var/lib/scanner/sql/system_queries.sql\", 
+      \"custom_files\": [\"/uploads/custom_timing.conf\"],
+      \"scantype\": \"system_scan\",
+      \"depth\": 1
+    },
+    {
+      \"user_id\": \"user_003\",
+      \"project_id\": \"proj_code_003\",
+      \"auth_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.code001\",
+      \"target\": \"/opt/applications/api_source\",
+      \"sql_path\": \"/var/lib/scanner/sql/api_analysis.sql\",
+      \"custom_files\": [\"/uploads/api_patterns.txt\", \"/uploads/security_config.yaml\"],
+      \"scantype\": \"code_scan\"
+    }
+  ]
+}"
+
+mocks\populate_redis.py="#!/usr/bin/env python3
+\"\"\"
+Redis Mock Data Population Script
+Populates Redis with mock scan data and sets 48-hour expiration
+\"\"\"
+
+import json
+import redis
+import time
+import sys
+from datetime import datetime, timedelta
+import uuid
+
+# Redis Configuration
+REDIS_HOST = 'localhost'  # Change to 'redis-cache' when running in Docker
+REDIS_PORT = 6379
+REDIS_DB = 0
+TTL_48_HOURS = 48 * 60 * 60  # 48 hours in seconds
+
+def connect_redis():
+    \"\"\"Connect to Redis server\"\"\"
+    try:
+        r = redis.Redis(
+            host=REDIS_HOST,
+            port=REDIS_PORT, 
+            db=REDIS_DB,
+            decode_responses=True,
+            socket_connect_timeout=5
+        )
+        r.ping()
+        print(f\"✅ Connected to Redis at {REDIS_HOST}:{REDIS_PORT}\")
+        return r
+    except Exception as e:
+        print(f\"❌ Failed to connect to Redis: {e}\")
+        sys.exit(1)
+
+def load_mock_data():
+    \"\"\"Load mock data from JSON file\"\"\"
+    try:
+        with open('/mocks/mockRequest.json', 'r') as f:
+            data = json.load(f)
+        print(\"✅ Loaded mock data from JSON file\")
+        return data
+    except Exception as e:
+        print(f\"❌ Failed to load mock data: {e}\")
+        sys.exit(1)
+
+def populate_scan_results(redis_client, scan_requests):
+    \"\"\"Populate Redis with scan results\"\"\"
+    print(\"\n📊 Populating scan results...\")
+    
+    for scan in scan_requests:
+        # Store individual scan result
+        scan_key = f\"scan:result:{scan['scan_type']}:{scan['id']}\"
+        redis_client.setex(scan_key, TTL_48_HOURS, json.dumps(scan))
+        
+        # Store scan by target for quick lookup
+        target_key = f\"scan:target:{scan['target'].replace('://', '_').replace(':', '_')}\"
+        redis_client.sadd(target_key, scan['id'])
+        redis_client.expire(target_key, TTL_48_HOURS)
+        
+        # Store recent scans list
+        recent_key = \"scans:recent\"
+        scan_summary = {
+            \"id\": scan['id'],
+            \"type\": scan['scan_type'],
+            \"target\": scan['target'],
+            \"timestamp\": scan['timestamp'],
+            \"status\": scan['results']['status'],
+            \"vuln_count\": len(scan['results']['vulnerabilities'])
+        }
+        redis_client.lpush(recent_key, json.dumps(scan_summary))
+        redis_client.expire(recent_key, TTL_48_HOURS)
+        
+        print(f\"  ✓ Stored scan: {scan['id']} ({scan['scan_type']})\")
+
+def populate_user_sessions(redis_client, user_sessions):
+    \"\"\"Populate Redis with user session data\"\"\"
+    print(\"\n👥 Populating user sessions...\")
+    
+    for session in user_sessions:
+        session_key = f\"session:{session['session_id']}\"
+        redis_client.setex(session_key, TTL_48_HOURS, json.dumps(session))
+        
+        # Add to active sessions set
+        redis_client.sadd(\"sessions:active\", session['session_id'])
+        redis_client.expire(\"sessions:active\", TTL_48_HOURS)
+        
+        print(f\"  ✓ Stored session: {session['session_id']}\")
+
+def populate_system_metrics(redis_client, metrics):
+    \"\"\"Populate Redis with system metrics\"\"\"
+    print(\"\n📈 Populating system metrics...\")
+    
+    # Store individual metrics
+    for key, value in metrics.items():
+        metric_key = f\"metrics:{key}\"
+        redis_client.setex(metric_key, TTL_48_HOURS, json.dumps(value))
+        print(f\"  ✓ Stored metric: {key}\")
+    
+    # Store aggregated metrics
+    redis_client.setex(\"metrics:all\", TTL_48_HOURS, json.dumps(metrics))
+
+def create_additional_test_data(redis_client):
+    \"\"\"Create additional test data for various scenarios\"\"\"
+    print(\"\n🧪 Creating additional test data...\")
+    
+    # Cache some scan results with different TTLs for testing
+    test_scans = [
+        {
+            \"key\": \"scan:nmap:test_quick\",
+            \"data\": {\"type\": \"nmap\", \"result\": \"quick scan completed\", \"ports\": [22, 80]},
+            \"ttl\": TTL_48_HOURS
+        },
+        {
+            \"key\": \"scan:nikto:test_web\", 
+            \"data\": {\"type\": \"nikto\", \"result\": \"web scan completed\", \"vulns\": 3},
+            \"ttl\": TTL_48_HOURS
+        }
+    ]
+    
+    for scan in test_scans:
+        redis_client.setex(scan['key'], scan['ttl'], json.dumps(scan['data']))
+        print(f\"  ✓ Created test scan: {scan['key']}\")
+
+def set_expiration_monitoring(redis_client):
+    \"\"\"Set up monitoring for key expiration\"\"\"
+    print(\"\n⏰ Setting up expiration monitoring...\")
+    
+    # Create a key to track when data was populated
+    population_info = {
+        \"populated_at\": datetime.now().isoformat(),
+        \"expires_at\": (datetime.now() + timedelta(hours=48)).isoformat(),
+        \"total_keys\": len(redis_client.keys(\"*\")),
+        \"auto_cleanup\": True
+    }
+    
+    redis_client.setex(\"system:population_info\", TTL_48_HOURS, json.dumps(population_info))
+    
+    # Set up a key that expires in 48 hours to trigger cleanup
+    redis_client.setex(\"system:cleanup_trigger\", TTL_48_HOURS, \"trigger_cleanup\")
+    
+    print(f\"  ✓ Expiration monitoring set for 48 hours\")
+    print(f\"  ✓ Data will auto-expire on: {population_info['expires_at']}\")
+
+def main():
+    \"\"\"Main population function\"\"\"
+    print(\"🚀 BlackFlag Redis Data Population\")
+    print(\"=\" * 50)
+    
+    # Connect to Redis
+    redis_client = connect_redis()
+    
+    # Load mock data
+    mock_data = load_mock_data()
+    
+    # Clear existing data (optional)
+    print(\"\n🧹 Clearing existing mock data...\")
+    for key in redis_client.scan_iter(match=\"scan:*\"):
+        redis_client.delete(key)
+    for key in redis_client.scan_iter(match=\"session:*\"):
+        redis_client.delete(key)
+    for key in redis_client.scan_iter(match=\"metrics:*\"):
+        redis_client.delete(key)
+    
+    # Populate data
+    populate_scan_results(redis_client, mock_data['scan_requests'])
+    populate_user_sessions(redis_client, mock_data['user_sessions'])
+    populate_system_metrics(redis_client, mock_data['system_metrics'])
+    create_additional_test_data(redis_client)
+    set_expiration_monitoring(redis_client)
+    
+    # Summary
+    total_keys = len(redis_client.keys(\"*\"))
+    print(f\"\n✅ Population completed successfully!\")
+    print(f\"📊 Total keys in Redis: {total_keys}\")
+    print(f\"⏰ All data will expire in 48 hours\")
+    print(f\"🔄 Run this script again to refresh data\")
+
+if __name__ == \"__main__\":
+    main()"
+
+
+=== Directory Tree ===
+
+redis
+    Dockerfile
+    init-redis.sh
+    notes.txt
+    redis.conf
+    redis_manager.py
+    mocks
+        cleanup_redis.py
+        mockRequest.json
+        populate_redis.py
