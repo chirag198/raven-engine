@@ -1,0 +1,98 @@
+{
+  "scan_requests": [
+    {
+      "user_id": "user_001",
+      "project_id": "proj_web_001", 
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web001",
+      "target": "http://target:80",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/custom_wordlist.txt", "/uploads/web_config.json"],
+      "scantype": "web_scan"
+    },
+    {
+      "user_id": "user_002",
+      "project_id": "proj_sys_001",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys001", 
+      "target": "192.168.1.100",
+      "sql_path": "/var/lib/scanner/sql/system_queries.sql",
+      "custom_files": ["/uploads/nmap_scripts.nse"],
+      "scantype": "system_scan",
+      "depth": 1
+    },
+    {
+      "user_id": "user_003",
+      "project_id": "proj_code_001",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.code001",
+      "target": "/var/app/source_code",
+      "sql_path": "/var/lib/scanner/sql/code_analysis.sql", 
+      "custom_files": ["/uploads/code_rules.xml", "/uploads/custom_patterns.txt"],
+      "scantype": "code_scan"
+    },
+    {
+      "user_id": "user_001",
+      "project_id": "proj_sys_002",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web001",
+      "target": "target",
+      "sql_path": "/var/lib/scanner/sql/system_queries.sql",
+      "custom_files": [],
+      "scantype": "system_scan",
+      "depth": 2
+    },
+    {
+      "user_id": "user_004", 
+      "project_id": "proj_web_002",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web002",
+      "target": "https://target:443",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/ssl_config.json"],
+      "scantype": "web_scan"
+    },
+    {
+      "user_id": "user_005",
+      "project_id": "proj_sys_003", 
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys003",
+      "target": "192.168.1.0/24",
+      "sql_path": "/var/lib/scanner/sql/network_queries.sql",
+      "custom_files": ["/uploads/vuln_scripts.nse", "/uploads/custom_ports.txt"],
+      "scantype": "system_scan",
+      "depth": 3
+    },
+    {
+      "user_id": "user_002",
+      "project_id": "proj_code_002",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys001",
+      "target": "/home/projects/webapp_source",
+      "sql_path": "/var/lib/scanner/sql/code_analysis.sql",
+      "custom_files": ["/uploads/security_rules.json"],
+      "scantype": "code_scan"
+    },
+    {
+      "user_id": "user_006",
+      "project_id": "proj_web_003",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web003", 
+      "target": "http://target:8080",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/custom_headers.txt", "/uploads/injection_payloads.txt"],
+      "scantype": "web_scan"
+    },
+    {
+      "user_id": "user_007",
+      "project_id": "proj_sys_004",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys004",
+      "target": "10.0.0.50",
+      "sql_path": "/var/lib/scanner/sql/system_queries.sql", 
+      "custom_files": ["/uploads/custom_timing.conf"],
+      "scantype": "system_scan",
+      "depth": 1
+    },
+    {
+      "user_id": "user_003",
+      "project_id": "proj_code_003",
+      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.code001",
+      "target": "/opt/applications/api_source",
+      "sql_path": "/var/lib/scanner/sql/api_analysis.sql",
+      "custom_files": ["/uploads/api_patterns.txt", "/uploads/security_config.yaml"],
+      "scantype": "code_scan"
+    }
+  ]
+}

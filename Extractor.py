@@ -1,5 +1,8 @@
 import os
 
+# Set your target directory here
+MAIN_PATH = r"redis"   # <-- put your directory path here (absolute or relative)
+
 def write_directory_contents(root_dir):
     output_file = os.path.join(root_dir, "curr_dir.txt")
 
@@ -11,6 +14,7 @@ def write_directory_contents(root_dir):
             for file in files:
                 if file == "curr_dir.txt":
                     continue  # Skip the output file itself
+
                 file_path = os.path.join(folder, file)
                 rel_path = os.path.relpath(file_path, root_dir)
                 out.write(f'{rel_path}="')
@@ -33,12 +37,16 @@ def write_directory_contents(root_dir):
             indent = ' ' * 4 * level
             out.write(f"{indent}{os.path.basename(folder) or root_dir}\n")
             sub_indent = ' ' * 4 * (level + 1)
+
             for file in files:
                 if file != "curr_dir.txt":
                     out.write(f"{sub_indent}{file}\n")
 
     print(f"✅ Directory summary saved to: {output_file}")
 
-# Run the function on current directory
+
 if __name__ == "__main__":
-    write_directory_contents(os.getcwd())
+    if not MAIN_PATH:
+        print("❌ Please set MAIN_PATH variable to a valid directory path.")
+    else:
+        write_directory_contents(MAIN_PATH)

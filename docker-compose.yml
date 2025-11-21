@@ -20,6 +20,34 @@ services:
       - "8080:80"
     restart: unless-stopped
 
+  # ========================================
+  # REDIS CACHE (Production - Internal Only)
+  # ========================================
+  redis-cache:
+    build: 
+      context: ./redis
+      dockerfile: Dockerfile
+    container_name: redis-cache
+    networks:
+      - blackflag
+    # ⚠️ NO 'ports:' section - completely isolated!
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+      - redis-logs:/var/log/redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    # Production security settings
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=100m
+
   backendv2:
     build: 
       context: ./backend
@@ -34,9 +62,16 @@ services:
     restart: unless-stopped
     depends_on:
       - target
+      - redis-cache  # ← Add Redis dependency
     cap_add:
       - NET_ADMIN
       - NET_RAW
+    environment:
+      # Redis Configuration
+      - REDIS_HOST=redis-cache
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+      - REDIS_ENABLED=true
 
   frontendv2:
     build: 
@@ -50,3 +85,12 @@ services:
     restart: unless-stopped
     depends_on:
       - backendv2
+
+# ========================================
+# VOLUMES FOR PERSISTENT DATA
+# ========================================
+volumes:
+  redis-data:
+    name: blackflag_redis_data
+  redis-logs:
+    name: blackflag_redis_logs
