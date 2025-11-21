@@ -15,6 +15,7 @@ services:
     container_name: target
     networks:
       - blackflag
+      - default
     ports:
       - "8080:80"
     restart: unless-stopped
@@ -27,8 +28,9 @@ services:
     networks:
       - blackflag
     # Remove port exposure for production
-    # ports:
-    #   - "8000:8000"
+    ports:
+      - "8000:8000"
+      - "5000:5000"
     restart: unless-stopped
     depends_on:
       - target

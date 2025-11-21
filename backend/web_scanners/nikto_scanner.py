@@ -15,10 +15,10 @@ def run_nikto_scan(target: str) -> dict:
     # First, run standard Nikto scan
     try:
         result = subprocess.run(
-            ["nikto", "-h", target, "-Format", "txt", "-Tuning", "x", "-timeout", "60"],
+            ["perl", "/opt/nikto/program/nikto.pl", "-h", target],
             capture_output=True,
             text=True,
-            timeout=120  # Reduced timeout
+            timeout=8  # Reduced timeout
         )
         
         output = result.stdout if result.returncode == 0 else result.stderr
@@ -51,7 +51,7 @@ def run_custom_web_checks(target: str) -> list:
     
     try:
         # Test main page accessibility
-        response = requests.get(target, timeout=10)
+        response = requests.get(target, timeout=1)
         if response.status_code != 200:
             logger.warning(f"Target not accessible: {response.status_code}")
             return vulnerabilities
@@ -73,7 +73,7 @@ def run_custom_web_checks(target: str) -> list:
         for page in vulnerable_pages:
             page_url = f"{target.rstrip('/')}{page}"
             try:
-                page_response = requests.get(page_url, timeout=5)
+                page_response = requests.get(page_url, timeout=1)
                 
                 if page_response.status_code == 200:
                     # Determine severity based on page type
@@ -93,7 +93,7 @@ def run_custom_web_checks(target: str) -> list:
         # Check for SQL injection in sqli.php
         sqli_test_url = f"{target.rstrip('/')}/sqli.php?q=' OR '1'='1"
         try:
-            sqli_response = requests.get(sqli_test_url, timeout=5)
+            sqli_response = requests.get(sqli_test_url, timeout=1)
             if "Results" in sqli_response.text and len(sqli_response.text) > 1000:
                 vulnerabilities.append({
                     "title": "SQL Injection Vulnerability Confirmed",
@@ -108,7 +108,7 @@ def run_custom_web_checks(target: str) -> list:
         # Check for XSS in xss.php
         xss_test_url = f"{target.rstrip('/')}/xss.php?q=<script>alert('XSS')</script>"
         try:
-            xss_response = requests.get(xss_test_url, timeout=5)
+            xss_response = requests.get(xss_test_url, timeout=1)
             if "<script>alert('XSS')</script>" in xss_response.text:
                 vulnerabilities.append({
                     "title": "Reflected XSS Vulnerability Confirmed", 
@@ -121,7 +121,7 @@ def run_custom_web_checks(target: str) -> list:
             logger.debug(f"XSS test failed: {str(e)}")
             
         # Check for missing security headers
-        main_response = requests.get(target, timeout=10)
+        main_response = requests.get(target, timeout=1)
         headers = main_response.headers
         
         missing_headers = []
