@@ -3,7 +3,6 @@ FROM debian:bookworm-slim
 
 # ========================================
 # SYSTEM PACKAGES
-# SYSTEM PACKAGES
 # ========================================
 RUN apt-get update && \
 RUN apt-get update && \
