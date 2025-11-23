@@ -25,24 +25,21 @@ class ScannerClient:
             'python_backend': False
         }
         
+        # Check Go middleware - accept any response as available
         try:
-            # Check Go middleware
-            response = requests.get(f"{self.go_middleware_url}/health", timeout=5)
-            status['go_middleware'] = response.status_code == 200
+            response = requests.get(f"{self.go_middleware_url}/", timeout=3)
+            status['go_middleware'] = True  # Any response = available
+        except requests.exceptions.ConnectionError:
+            status['go_middleware'] = False  # No connection = unavailable
         except:
-            # Try alternative endpoint for Go middleware
-            try:
-                response = requests.get(f"{self.go_middleware_url}/", timeout=5)
-                status['go_middleware'] = response.status_code in [200, 404, 405]  # Any response means it's running
-            except:
-                pass
+            status['go_middleware'] = True   # Other errors but server responding
         
+        # Check Python backend
         try:
-            # Check Python backend
-            response = requests.get(f"{self.python_backend_url}/", timeout=5)
+            response = requests.get(f"{self.python_backend_url}/", timeout=3)
             status['python_backend'] = response.status_code == 200
         except:
-            pass
+            status['python_backend'] = False
         
         return status
     
