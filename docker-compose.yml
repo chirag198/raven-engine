@@ -35,6 +35,7 @@ services:
     volumes:
       - redis-data:/data
       - redis-logs:/var/log/redis
+      - ./redis/mocks:/mocks:ro  # Share mock data as read-only
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 30s
@@ -63,6 +64,8 @@ services:
     depends_on:
       - target
       - redis-cache  # ← Add Redis dependency
+    volumes:
+      - ./redis/mocks:/app/mocks:ro  # Share mock data to backend
     cap_add:
       - NET_ADMIN
       - NET_RAW

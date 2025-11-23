@@ -1,81 +1,163 @@
 {
   "scan_requests": [
     {
-      "user_id": "user_001",
-      "project_id": "proj_web_001",
-      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web001",
-      "target": "http://host.docker.internal:8080",
-      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
-      "custom_files": ["/uploads/custom_wordlist.txt", "/uploads/web_config.json"],
-      "scantype": "web",
-      "depth": 1,
-      "status": "submitted"
-    },
-    {
-      "user_id": "user_002",
-      "project_id": "proj_sys_001",
-      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys001",
+      "user_id": "system_user_001",
+      "project_id": "proj_target_system_001",
+      "auth_token": "VALID_TOKEN",
       "target": "target",
       "sql_path": "/var/lib/scanner/sql/system_queries.sql",
       "custom_files": ["/uploads/nmap_scripts.nse"],
-      "scantype": "system-full",
+      "scanType": "system-full",
       "depth": 1,
       "status": "submitted"
     },
     {
-      "user_id": "user_001",
-      "project_id": "proj_sys_002",
-      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web001",
-      "target": "target",
-      "sql_path": "/var/lib/scanner/sql/system_queries.sql",
-      "custom_files": [],
-      "scantype": "system-full",
-      "depth": 1,
-      "status": "submitted"
-    },
-    {
-      "user_id": "user_004",
-      "project_id": "proj_web_002",
-      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web002",
+      "user_id": "system_user_002", 
+      "project_id": "proj_target_web_001",
+      "auth_token": "VALID_TOKEN",
       "target": "http://host.docker.internal:8080",
       "sql_path": "/var/lib/scanner/sql/web_queries.sql",
-      "custom_files": ["/uploads/ssl_config.json"],
-      "scantype": "web",
+      "custom_files": ["/uploads/web_config.json"],
+      "scanType": "web",
       "depth": 1,
       "status": "submitted"
     },
     {
-      "user_id": "user_005",
-      "project_id": "proj_sys_003",
-      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys003",
+      "user_id": "system_user_003",
+      "project_id": "proj_target_system_vuln_001", 
+      "auth_token": "VALID_TOKEN",
       "target": "target",
-      "sql_path": "/var/lib/scanner/sql/network_queries.sql",
-      "custom_files": ["/uploads/vuln_scripts.nse", "/uploads/custom_ports.txt"],
-      "scantype": "system-full",
+      "sql_path": "/var/lib/scanner/sql/vuln_queries.sql",
+      "custom_files": ["/uploads/vuln_scripts.nse"],
+      "scanType": "system-vuln",
       "depth": 1,
       "status": "submitted"
     },
     {
-      "user_id": "user_006",
-      "project_id": "proj_web_003",
-      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.web003",
-      "target": "http://host.docker.internal:8080",
+      "user_id": "system_user_004",
+      "project_id": "proj_target_web_sqli_001",
+      "auth_token": "VALID_TOKEN", 
+      "target": "http://host.docker.internal:8080/sqli.php",
       "sql_path": "/var/lib/scanner/sql/web_queries.sql",
-      "custom_files": ["/uploads/custom_headers.txt", "/uploads/injection_payloads.txt"],
-      "scantype": "web",
+      "custom_files": ["/uploads/sqli_payloads.txt"],
+      "scanType": "web",
       "depth": 1,
       "status": "submitted"
     },
     {
-      "user_id": "user_007",
-      "project_id": "proj_sys_004",
-      "auth_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sys004",
-      "target": "target",
-      "sql_path": "/var/lib/scanner/sql/system_queries.sql",
-      "custom_files": ["/uploads/custom_timing.conf"],
-      "scantype": "system-full",
+      "user_id": "system_user_005",
+      "project_id": "proj_target_web_xss_001",
+      "auth_token": "VALID_TOKEN",
+      "target": "http://host.docker.internal:8080/xss.php",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql", 
+      "custom_files": ["/uploads/xss_payloads.txt"],
+      "scanType": "web",
       "depth": 1,
+      "status": "submitted"
+    },
+    {
+      "user_id": "system_user_006",
+      "project_id": "proj_target_web_upload_001", 
+      "auth_token": "VALID_TOKEN",
+      "target": "http://host.docker.internal:8080/upload.php",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/file_upload_tests.txt"],
+      "scanType": "web",
+      "depth": 1,
+      "status": "submitted"
+    },
+    {
+      "user_id": "system_user_007",
+      "project_id": "proj_target_web_cmd_001",
+      "auth_token": "VALID_TOKEN",
+      "target": "http://host.docker.internal:8080/cmd.php",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/cmd_injection_tests.txt"], 
+      "scanType": "web",
+      "depth": 1,
+      "status": "submitted"
+    },
+    {
+      "user_id": "system_user_008",
+      "project_id": "proj_target_web_comments_001",
+      "auth_token": "VALID_TOKEN",
+      "target": "http://host.docker.internal:8080/comments.php",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/stored_xss_tests.txt"],
+      "scanType": "web",
+      "depth": 1,
+      "status": "submitted"
+    },
+    {
+      "user_id": "system_user_009", 
+      "project_id": "proj_target_web_admin_001",
+      "auth_token": "VALID_TOKEN",
+      "target": "http://host.docker.internal:8080/admin.php",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/admin_tests.txt"],
+      "scanType": "web",
+      "depth": 1,
+      "status": "submitted"
+    },
+    {
+      "user_id": "system_user_010",
+      "project_id": "proj_target_web_config_001",
+      "auth_token": "VALID_TOKEN", 
+      "target": "http://host.docker.internal:8080/.env",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/config_exposure_tests.txt"],
+      "scanType": "web",
+      "depth": 1,
+      "status": "submitted"
+    },
+    {
+      "user_id": "system_user_011",
+      "project_id": "proj_target_web_backup_001",
+      "auth_token": "VALID_TOKEN",
+      "target": "http://host.docker.internal:8080/backups/",
+      "sql_path": "/var/lib/scanner/sql/web_queries.sql",
+      "custom_files": ["/uploads/directory_tests.txt"],
+      "scanType": "web",
+      "depth": 1,
+      "status": "submitted"
+    },
+    {
+      "user_id": "system_user_012",
+      "project_id": "proj_target_comprehensive_001",
+      "auth_token": "VALID_TOKEN",
+      "target": "http://host.docker.internal:8080",
+      "sql_path": "/var/lib/scanner/sql/comprehensive_queries.sql",
+      "custom_files": ["/uploads/comprehensive_tests.txt"],
+      "scanType": "web", 
+      "depth": 2,
       "status": "submitted"
     }
-  ]
+  ],
+  "user_sessions": [
+    {
+      "session_id": "sess_system_001",
+      "user_id": "system_user_001",
+      "created_at": "2024-01-15T10:00:00Z",
+      "expires_at": "2024-01-17T10:00:00Z",
+      "active": true
+    },
+    {
+      "session_id": "sess_system_002", 
+      "user_id": "system_user_002",
+      "created_at": "2024-01-15T11:00:00Z",
+      "expires_at": "2024-01-17T11:00:00Z",
+      "active": true
+    }
+  ],
+  "system_metrics": {
+    "total_scans_today": 12,
+    "avg_scan_time": 45.5,
+    "successful_scans": 11,
+    "failed_scans": 1,
+    "vulnerabilities_found": 87,
+    "critical_vulnerabilities": 15,
+    "high_vulnerabilities": 23,
+    "medium_vulnerabilities": 31,
+    "low_vulnerabilities": 18
+  }
 }

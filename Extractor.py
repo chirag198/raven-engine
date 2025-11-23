@@ -1,7 +1,7 @@
 import os
 
 # Set your target directory here
-MAIN_PATH = r"backend"   # <-- put your directory path here (absolute or relative)
+MAIN_PATH = r"target"   # <-- put your directory path here (absolute or relative)
 
 IGNORE_FOLDERS = {".git"}
 IGNORE_EXTENSIONS = {".html", ".css", ".js"}
