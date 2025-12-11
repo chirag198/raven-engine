@@ -1,70 +1,81 @@
-=== File Contents ===
-
-.dockerignore="__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.coverage
-.pytest_cache/
-.git
-.gitignore
-README.md
-.dockerignore"
-
-app.py="from fastapi import FastAPI, HTTPException
+DIRECTORY TREE
+📁 backend/
+│ 📄 app.py
+│ 📄 main.py
+│ 📁 go_middleware/
+│ 📁 pinger/
+│ │ 📄 __init__.py
+│ │ 📄 pinger_service.py
+│ │ 📄 redis_client.py
+│ │ 📄 request_processor.py
+│ │ 📄 result_formatter.py
+│ │ 📄 scanner_client.py
+│ 📁 scanners/
+│ │ 📄 base.py
+│ │ 📄 code_service.py
+│ │ 📄 factory.py
+│ │ 📄 system_service.py
+│ │ 📄 web_service.py
+│ 📁 system_scanners/
+│ │ 📄 scanner.py
+│ 📁 utils/
+│ │ 📄 clean_redis.py
+│ │ 📄 show_redis.py
+│ 📁 web_scanners/
+│ │ 📄 __init__.py
+│ │ 📄 config_checker.py
+│ │ 📄 directory_scanner.py
+│ │ 📄 full_web_scan.py
+│ │ 📄 header_checker.py
+│ │ 📄 nikto_scanner.py
+│ │ 📄 source_analyzer.py
+│ │ 📄 sqlmap_scanner.py
+│ │ 📄 xss_tester.py
+FILE CONTENTS
+FILE: app.py
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Optional
 import logging
 
-
 from scanners.factory import ScannerFactory
-
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-
-app = FastAPI(title=\"BlackFlag Security Scanner API\")
-
+app = FastAPI(title="BlackFlag Security Scanner API")
 
 app.add_middleware(
 CORSMiddleware,
-allow_origins=[\"*\"],
+allow_origins=["*"],
 allow_credentials=True,
-allow_methods=[\"*\"],
-allow_headers=[\"*\"],
+allow_methods=["*"],
+allow_headers=["*"],
 )
 
-# ========== REQUEST/RESPONSE MODELS ==========
 class ScanRequest(BaseModel):
     target: str
-    scan_type: str = \"quick\"
-
+    scan_type: str = "quick"
 
 class WebScanRequest(BaseModel):
     target: str
-
 
 class SQLInjectionRequest(BaseModel):
     target: str
     test_urls: Optional[List[str]] = None
 
-
 class XSSTestRequest(BaseModel):
     target: str
     test_forms: bool = True
 
-
 class DirectoryScanRequest(BaseModel):
     target: str
-    wordlist: str = \"common\"
-
+    wordlist: str = "common"
 
 class ConfigExposureRequest(BaseModel):
     target: str
     files: Optional[List[str]] = None
-
 
 class VulnerabilityResponse(BaseModel):
     status: str
@@ -72,485 +83,989 @@ class VulnerabilityResponse(BaseModel):
     vulnerabilities: Optional[List[dict]] = []
     results: Optional[dict] = None
 
-
-
-@app.get(\"/\")
+@app.get("/")
 def root():
     return {
-    \"status\": \"operational\",
-    \"service\": \"BlackFlag Backend v2\",
-    \"container\": \"backendv2\",
-    \"tools\": [\"nmap\", \"nikto\", \"sqlmap\", \"dirb\"]
+    "status": "operational",
+    "service": "BlackFlag Backend v2",
+    "container": "backendv2",
+    "tools": ["nmap", "nikto", "sqlmap", "dirb"]
     }
 
-
-@app.post(\"/api/scan\")
+@app.post("/api/scan")
 def scan_nmap(request: ScanRequest):
-    \"\"\"System scan via SystemScannerService.
+    """System scan via SystemScannerService.
 
+    Accepts `scan_type` values: "quick", "full", "vuln" (default quick).
+    """
+    logger.info(f"Request system scan: {request.target} ({request.scan_type})")
 
-    Accepts `scan_type` values: \"quick\", \"full\", \"vuln\" (default quick).
-    \"\"\"
-    logger.info(f\"Request system scan: {request.target} ({request.scan_type})\")
-
-
-    service = ScannerFactory.get_service(\"system\")
+    service = ScannerFactory.get_service("system")
     try:
         result = service.scan(request.target, scan_type=request.scan_type)
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-
-@app.post(\"/api/web-vuln-scan\", response_model=VulnerabilityResponse)
+@app.post("/api/web-vuln-scan", response_model=VulnerabilityResponse)
 def web_vulnerability_scan(request: WebScanRequest):
-    service = ScannerFactory.get_service(\"web\")
-
+    service = ScannerFactory.get_service("web")
 
     try:
         result = service.scan(request.target)
-        # normalize to VulnerabilityResponse shape if possible
         return {
-        \"status\": result.get(\"status\", \"success\"),
-        \"target\": result.get(\"target\", request.target),
-        \"vulnerabilities\": result.get(\"vulnerabilities\", []),
-        \"results\": result.get(\"results\")
+        "status": result.get("status", "success"),
+        "target": result.get("target", request.target),
+        "vulnerabilities": result.get("vulnerabilities", []),
+        "results": result.get("results")
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))"
-
-Dockerfile="FROM debian:bookworm-slim
-FROM debian:bookworm-slim
-
-# ========================================
-# SYSTEM PACKAGES
-# ========================================
-RUN apt-get update && \
-RUN apt-get update && \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      python3 python3-pip python3-venv \
-      curl ca-certificates procps \
-      nmap sqlmap dirb \
-      git perl \
-      build-essential \
-      libnet-ssleay-perl libio-socket-ssl-perl liblwp-protocol-https-perl \
-      && apt-get clean \
-      && rm -rf /var/lib/apt/lists/*
-
-# ========================================
-# INSTALL GOLANG
-# ========================================
-RUN curl -OL https://golang.org/dl/go1.22.0.linux-amd64.tar.gz && \
-    tar -C /usr/local -xzf go1.22.0.linux-amd64.tar.gz && \
-    rm go1.22.0.linux-amd64.tar.gz
-ENV PATH=\"/usr/local/go/bin:${PATH}\"
-
-# ========================================
-# INSTALL NIKTO (from GitHub)
-# ========================================
-RUN git clone https://github.com/sullo/nikto /opt/nikto
-ENV PATH=\"/opt/nikto:${PATH}\"
-
-# ========================================
-# PYTHON ENV
-# ========================================
-RUN python3 -m venv /opt/venv && \
-    /opt/venv/bin/pip install --upgrade pip
-COPY requirements.txt /tmp/requirements.txt
-RUN /opt/venv/bin/pip install -r /tmp/requirements.txt
-ENV PATH=\"/opt/venv/bin:${PATH}\"
-
-# ========================================
-# APPLICATION FILES (PY + GO)
-# ========================================
-WORKDIR /app
-
-COPY . .
-
-# ========================================
-# BUILD GOLANG SERVICE
-# ========================================
-RUN cd go_middleware && go build -o /app/middleware
-
-
-# ========================================
-# START SCRIPT
-# ========================================
-RUN echo '#!/bin/bash\n\
-/opt/venv/bin/uvicorn app:app --host 0.0.0.0 --port 8000 &\n\
-echo \"Python scanner started on port 8000\"\n\
-sleep 2\n\
-echo \"Starting Go middleware on port 5000\"\n\
-/app/middleware\n\
-' > /start.sh && chmod +x /start.sh
-
-EXPOSE 5000
-EXPOSE 8000
-
-CMD [\"/start.sh\"]
-"
-
-main.py="from fastapi import FastAPI
+        raise HTTPException(status_code=500, detail=str(e))
+FILE: main.py
+from fastapi import FastAPI
 from scanners.factory import ScannerFactory
 
 app = FastAPI()
 
-@app.post(\"/scan\")
+@app.post("/scan")
 def scan(data: dict):
 
-    scan_type = data.get(\"scan_type\")
+    scan_type = data.get("scan_type")
     if not scan_type:
-        return {\"status\": \"error\", \"error\": \"scan_type missing\"}
+        return {"status": "error", "error": "scan_type missing"}
 
     try:
         scanner = ScannerFactory.get_scanner(scan_type)
         return scanner.run(data)
 
     except Exception as e:
-        return {\"status\": \"error\", \"error\": str(e)}
-"
+        return {"status": "error", "error": str(e)}
+FILE: pinger/__init__.py
+"""
+BlackFlag Pinger Service Package
+Handles automatic request processing and monitoring
+"""
 
-requirements.txt="fastapi==0.104.1
-uvicorn==0.24.0
-requests==2.31.0
-beautifulsoup4==4.12.2"
+__version__ = "1.0.0"
+__all__ = ['pinger_service', 'redis_client', 'scanner_client', 'request_processor', 'result_formatter']
+FILE: pinger/pinger_service.py
+#!/usr/bin/env python3
+"""
+BlackFlag Pinger Service
+Main service that monitors Redis and processes scan requests automatically
+"""
 
-go_middleware\go.mod="module go-middleware
-
-go 1.22
-"
-
-go_middleware\main.go="package main
-
-import (
-	\"bytes\"
-	\"encoding/json\"
-	\"fmt\"
-	\"io\"
-	\"log\"
-	\"net/http\"
-)
-
-// =============================
-// Request / Response Structures
-// =============================
-
-type ScanRequest struct {
-	UserID    string      `json:\"userId\"`
-	AuthToken string      `json:\"authToken\"`
-	ScanType  string      `json:\"scanType\"`
-	Status    string      `json:\"status\"`
-	Target    string      `json:\"target\"`
-	ExtraData interface{} `json:\"extraData,omitempty\"`
-}
-
-type PythonScanResponse map[string]interface{}
-
-// =============================
-// MAIN ENTRY
-// =============================
-func main() {
-	http.HandleFunc(\"/scan\", scanHandler)
-
-	log.Println(\"Go middleware service running on :5000\")
-	log.Fatal(http.ListenAndServe(\":5000\", nil))
-}
-
-// =============================
-// SCAN HANDLER
-// =============================
-func scanHandler(w http.ResponseWriter, r *http.Request) {
-
-	if r.Method != http.MethodPost {
-		http.Error(w, \"Invalid method\", http.StatusMethodNotAllowed)
-		return
-	}
-
-	// Parse request body
-	var req ScanRequest
-	body, _ := io.ReadAll(r.Body)
-
-	if err := json.Unmarshal(body, &req); err != nil {
-		http.Error(w, \"Invalid JSON\", http.StatusBadRequest)
-		return
-	}
-
-	// Auth check
-	if !validateToken(req.AuthToken) {
-		http.Error(w, \"Unauthorized: invalid auth token\", http.StatusUnauthorized)
-		return
-	}
-
-	// Choose Python API endpoint
-	var pythonURL string
-	pythonReq := map[string]interface{}{
-		\"scan_type\": req.ScanType,
-		\"target\":    req.Target,
-	}
-
-	switch req.ScanType {
-
-	case \"system-quick\":
-		pythonURL = \"http://backendv2:8000/api/scan\"
-		pythonReq[\"scan_type\"] = \"quick\"
-
-	case \"system-full\":
-		pythonURL = \"http://backendv2:8000/api/scan\"
-		pythonReq[\"scan_type\"] = \"full\"
-
-	case \"system-vuln\":
-		pythonURL = \"http://backendv2:8000/api/scan\"
-		pythonReq[\"scan_type\"] = \"vuln\"
-
-	case \"web\":
-		pythonURL = \"http://backendv2:8000/api/web-vuln-scan\"
-
-	default:
-		http.Error(w, \"Invalid scanType\", http.StatusBadRequest)
-		return
-	}
-
-	// Call Python
-	result, err := sendToPython(pythonURL, pythonReq)
-	if err != nil {
-		http.Error(w, fmt.Sprintf(\"Python error: %s\", err.Error()), http.StatusInternalServerError)
-		return
-	}
-
-	// Format output cleanly
-	clean := buildCleanResponse(req, result)
-
-	w.Header().Set(\"Content-Type\", \"application/json\")
-	json.NewEncoder(w).Encode(clean)
-}
-
-// =============================
-// Build Clean, Unified Output
-// =============================
-func buildCleanResponse(input ScanRequest, pythonResp PythonScanResponse) map[string]interface{} {
-
-	clean := make(map[string]interface{})
-	clean[\"status\"] = \"done\"
-	clean[\"target\"] = input.Target
-	clean[\"scanType\"] = input.ScanType
-
-	// ===============================================
-	// CASE 1 — SYSTEM SCAN (Simple response)
-	// ===============================================
-	// Expected:
-	// { \"status\": \"success\", \"target\": \"...\", \"results\": \"raw text\" }
-	// ===============================================
-	if rawResults, ok := pythonResp[\"results\"].(string); ok {
-		clean[\"scanner_results\"] = map[string]interface{}{
-			\"nmap\": rawResults,
-		}
-		clean[\"vulnerabilities\"] = []interface{}{}
-		clean[\"summary\"] = map[string]int{
-			\"critical\": 0,
-			\"high\":     0,
-			\"medium\":   0,
-			\"low\":      0,
-			\"info\":     0,
-			\"total\":    0,
-		}
-		return clean
-	}
-
-	// ===============================================
-	// CASE 2 — WEB SCAN (Nested structure)
-	// ===============================================
-	// Expected:
-	// { \"results\": { \"nikto\": {...}, \"xss\": {...}, ... } }
-	// ===============================================
-	resultsMap, ok := pythonResp[\"results\"].(map[string]interface{})
-	if !ok {
-		clean[\"error\"] = \"Invalid Python response format (no results block)\"
-		return clean
-	}
-
-	clean[\"scanner_results\"] = resultsMap
-
-	// Merge vulnerabilities across tools
-	allVulns := []map[string]interface{}{}
-	for _, toolResult := range resultsMap {
-		r, ok := toolResult.(map[string]interface{})
-		if !ok {
-			continue
-		}
-		vlist, ok := r[\"vulnerabilities\"].([]interface{})
-		if !ok {
-			continue
-		}
-		for _, v := range vlist {
-			if mv, ok := v.(map[string]interface{}); ok {
-				allVulns = append(allVulns, mv)
-			}
-		}
-	}
-
-	clean[\"vulnerabilities\"] = allVulns
-
-	// Severity summary
-	summary := map[string]int{
-		\"critical\": 0,
-		\"high\":     0,
-		\"medium\":   0,
-		\"low\":      0,
-		\"info\":     0,
-	}
-
-	for _, v := range allVulns {
-		if sev, ok := v[\"severity\"].(string); ok {
-			if _, exists := summary[sev]; exists {
-				summary[sev]++
-			}
-		}
-	}
-
-	summary[\"total\"] = len(allVulns)
-	clean[\"summary\"] = summary
-
-	return clean
-}
-
-
-// =============================
-// Helper: Send Request to Python
-// =============================
-func sendToPython(url string, data map[string]interface{}) (PythonScanResponse, error) {
-
-	raw, _ := json.Marshal(data)
-	resp, err := http.Post(url, \"application/json\", bytes.NewBuffer(raw))
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	respBody, _ := io.ReadAll(resp.Body)
-
-	var parsed PythonScanResponse
-	if err := json.Unmarshal(respBody, &parsed); err != nil {
-		return nil, err
-	}
-
-	return parsed, nil
-}
-
-// =============================
-// Auth Stub
-// =============================
-func validateToken(token string) bool {
-	return token == \"VALID_TOKEN\"
-}
-"
-
-scanners\base.py="class BaseScanner:
-    \"\"\"Base scanner interface.
-
-
-    Concrete scanner services must implement `scan()` and return a
-    serializable Python object (dict/str) describing the results.
-    \"\"\"
-
-
-    def scan(self, target: str, **kwargs):
-        raise NotImplementedError(\"scan() must be implemented by subclasses\")"
-
-scanners\code_service.py="from scanners.base import BaseScanner
+import time
 import logging
+import signal
+import sys
+from datetime import datetime
+from .request_processor import RequestProcessor
+from .result_formatter import ResultFormatter
+from colorama import Fore, Style, init
 
+init(autoreset=True)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S'
+)
+logger = logging.getLogger(__name__)
+
+class PingerService:
+    def __init__(self):
+        self.processor = RequestProcessor()
+        self.formatter = ResultFormatter()
+        self.running = False
+        self.monitor_interval = 5
+
+        signal.signal(signal.SIGINT, self._signal_handler)
+        signal.signal(signal.SIGTERM, self._signal_handler)
+
+    def _signal_handler(self, signum, frame):
+        """Handle shutdown signals"""
+        logger.info("🛑 Shutdown signal received, stopping pinger service...")
+        self.running = False
+
+    def start(self):
+        """Start the pinger service"""
+        logger.info(f"{Style.BRIGHT}{Fore.GREEN}🚀 BlackFlag Pinger Service Starting{Style.RESET_ALL}")
+        logger.info("="*80)
+
+        self.running = True
+
+        self._initial_setup()
+
+        self._monitoring_loop()
+
+        logger.info("👋 Pinger service stopped")
+
+    def _initial_setup(self):
+        """Perform initial setup"""
+        logger.info("🔧 Performing initial setup...")
+
+        if not self.processor.redis_client.is_connected():
+            logger.error("❌ Failed to connect to Redis, retrying...")
+            if not self.processor.redis_client.connect():
+                logger.error("💥 Could not establish Redis connection, exiting...")
+                sys.exit(1)
+
+        self.processor.ensure_requests_available()
+
+        cleaned = self.processor.cleanup_old_data()
+        if cleaned > 0:
+            logger.info(f"🧹 Cleaned up {cleaned} expired keys")
+
+        logger.info("✅ Initial setup completed")
+
+    def _monitoring_loop(self):
+        """Main monitoring loop"""
+        logger.info(f"👁️ Starting monitoring loop (checking every {self.monitor_interval}s)")
+
+        while self.running:
+            try:
+                processed = self.processor.process_all_pending_requests()
+
+                if processed > 0:
+                    logger.info(f"✅ Processed {processed} requests")
+
+                if processed == 0:
+                    self._display_status()
+
+                time.sleep(self.monitor_interval)
+
+            except KeyboardInterrupt:
+                break
+            except Exception as e:
+                logger.error(f"💥 Error in monitoring loop: {e}")
+                time.sleep(self.monitor_interval)
+
+    def _display_status(self):
+        """Display current system status"""
+        try:
+            system_status = self.processor.get_system_status()
+
+            status_display = self.formatter.format_monitoring_status(
+                system_status['redis'],
+                system_status['scanners']
+            )
+
+            print("\033[2J\033[H", end="")
+            print(f"{Fore.CYAN}{'='*80}{Style.RESET_ALL}")
+            print(f"{Style.BRIGHT}{Fore.GREEN}BlackFlag Security Scanner - Monitoring Dashboard{Style.RESET_ALL}")
+            print(f"{Fore.CYAN}{'='*80}{Style.RESET_ALL}")
+            print(f"Last Update: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+            print()
+            print(status_display)
+
+            if system_status['redis'].get('completed_requests', 0) > 0:
+                print(f"\n{Fore.GREEN}✅ Recent Activity: {system_status['redis']['completed_requests']} scans completed{Style.RESET_ALL}")
+
+            if system_status['redis'].get('pending_requests', 0) > 0:
+                print(f"{Fore.YELLOW}⏳ Pending: {system_status['redis']['pending_requests']} requests waiting{Style.RESET_ALL}")
+
+            if system_status['redis'].get('processing_requests', 0) > 0:
+                print(f"{Fore.BLUE}🔄 Processing: {system_status['redis']['processing_requests']} requests in progress{Style.RESET_ALL}")
+
+            print(f"\n{Fore.CYAN}Press Ctrl+C to stop monitoring{Style.RESET_ALL}")
+
+        except Exception as e:
+            logger.error(f"Failed to display status: {e}")
+
+def main():
+    """Main entry point"""
+    print(f"{Style.BRIGHT}{Fore.GREEN}")
+    print("="*80)
+    print("  ██████╗ ██╗      █████╗  ██████╗██╗  ██╗███████╗██╗      █████╗  ██████╗ ")
+    print("  ██╔══██╗██║     ██╔══██╗██╔════╝██║ ██╔╝██╔════╝██║     ██╔══██╗██╔════╝ ")
+    print("  ██████╔╝██║     ███████║██║     █████╔╝ █████╗  ██║     ███████║██║  ███╗")
+    print("  ██╔══██╗██║     ██╔══██║██║     ██╔═██╗ ██╔══╝  ██║     ██╔══██║██║   ██║")
+    print("  ██████╔╝███████╗██║  ██║╚██████╗██║  ██╗██║     ███████╗██║  ██║╚██████╔╝")
+    print("  ╚═════╝ ╚══════╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝     ╚══════╝╚═╝  ╚═╝ ╚═════╝ ")
+    print("="*80)
+    print("                    🔍 PINGER SERVICE - AUTO SCANNER 🔍")
+    print("="*80)
+    print(Style.RESET_ALL)
+
+    service = PingerService()
+    service.start()
+
+if __name__ == "__main__":
+    main()
+FILE: pinger/redis_client.py
+#!/usr/bin/env python3
+"""
+Redis Client for Pinger Service
+Handles all Redis operations for request processing
+"""
+
+import redis
+import json
+import logging
+from datetime import datetime, timedelta
+from typing import Dict, List, Optional, Any
+import uuid
 
 logger = logging.getLogger(__name__)
 
+class RedisClient:
+    def __init__(self, host='redis-cache', port=6379, db=0):
+        self.host = host
+        self.port = port
+        self.db = db
+        self.client = None
+        self.TTL_48_HOURS = 48 * 60 * 60
+        self.connect()
 
+    def connect(self):
+        """Connect to Redis server with retry logic"""
+        max_retries = 5
+        for attempt in range(max_retries):
+            try:
+                self.client = redis.Redis(
+                    host=self.host,
+                    port=self.port,
+                    db=self.db,
+                    decode_responses=True,
+                    socket_connect_timeout=10,
+                    socket_timeout=10
+                )
+                self.client.ping()
+                logger.info(f"✅ Connected to Redis at {self.host}:{self.port}")
+                return True
+            except Exception as e:
+                logger.warning(f"Redis connection attempt {attempt + 1}/{max_retries} failed: {e}")
+                if attempt < max_retries - 1:
+                    import time
+                    time.sleep(2)
+                else:
+                    logger.error(f"❌ Failed to connect to Redis after {max_retries} attempts")
+                    self.client = None
+                    return False
+        return False
 
+    def is_connected(self) -> bool:
+        """Check if Redis connection is alive"""
+        if not self.client:
+            return False
+        try:
+            self.client.ping()
+            return True
+        except:
+            return False
+
+    def get_pending_requests(self) -> List[Dict[str, Any]]:
+        """Get all pending scan requests"""
+        if not self.client:
+            return []
+
+        try:
+            request_keys = self.client.keys("request:pending:*")
+            requests = []
+
+            for key in request_keys:
+                try:
+                    data = self.client.get(key)
+                    if data:
+                        request = json.loads(data)
+                        request['redis_key'] = key
+                        requests.append(request)
+                except Exception as e:
+                    logger.error(f"Failed to parse request {key}: {e}")
+
+            return requests
+        except Exception as e:
+            logger.error(f"Failed to get pending requests: {e}")
+            return []
+
+    def mark_request_processing(self, request: Dict[str, Any]) -> bool:
+        """Mark request as being processed"""
+        if not self.client:
+            return False
+
+        try:
+            old_key = request.get('redis_key', '')
+            if not old_key:
+                return False
+
+            request_id = request.get('id', str(uuid.uuid4()))
+            processing_key = f"request:processing:{request_id}"
+
+            request['processing_started'] = datetime.now().isoformat()
+            request['status'] = 'processing'
+
+            self.client.setex(processing_key, self.TTL_48_HOURS, json.dumps(request))
+            self.client.delete(old_key)
+
+            logger.info(f"🔄 Marked request {request_id} as processing")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to mark request as processing: {e}")
+            return False
+
+    def store_completed_request(self, request: Dict[str, Any], results: Dict[str, Any]) -> bool:
+        """Store completed request with results"""
+        if not self.client:
+            return False
+
+        try:
+            request_id = request.get('id', str(uuid.uuid4()))
+
+            completed_request = {
+                **request,
+                'scan_results': results,
+                'status': 'completed',
+                'completed_at': datetime.now().isoformat(),
+                'processing_time_seconds': self._calculate_processing_time(request)
+            }
+
+            completed_key = f"request:completed:{request_id}"
+            self.client.setex(completed_key, self.TTL_48_HOURS, json.dumps(completed_request))
+
+            processing_key = f"request:processing:{request_id}"
+            self.client.delete(processing_key)
+
+            self._add_to_recent_completions(completed_request)
+
+            logger.info(f"✅ Stored completed request {request_id}")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to store completed request: {e}")
+            return False
+
+    def _calculate_processing_time(self, request: Dict[str, Any]) -> float:
+        """Calculate processing time in seconds"""
+        try:
+            start_time = request.get('processing_started')
+            if start_time:
+                start = datetime.fromisoformat(start_time.replace('Z', '+00:00'))
+                end = datetime.now()
+                return (end - start).total_seconds()
+        except:
+            pass
+        return 0.0
+
+    def _add_to_recent_completions(self, completed_request: Dict[str, Any]):
+        """Add to recent completions list"""
+        try:
+            summary = {
+                'id': completed_request['id'],
+                'scan_type': completed_request['scanType'],
+                'target': completed_request['target'],
+                'completed_at': completed_request['completed_at'],
+                'vulnerability_count': len(completed_request.get('scan_results', {}).get('vulnerabilities', []))
+            }
+
+            self.client.lpush("completions:recent", json.dumps(summary))
+            self.client.ltrim("completions:recent", 0, 49)
+            self.client.expire("completions:recent", self.TTL_48_HOURS)
+        except Exception as e:
+            logger.error(f"Failed to add to recent completions: {e}")
+
+    def populate_mock_requests(self, mock_data: List[Dict[str, Any]]) -> int:
+        """Populate Redis with mock requests"""
+        if not self.client:
+            return 0
+
+        try:
+            populated = 0
+            for request in mock_data:
+                request_id = str(uuid.uuid4())
+                request['id'] = request_id
+                request['status'] = 'pending'
+                request['created_at'] = datetime.now().isoformat()
+
+                key = f"request:pending:{request_id}"
+                self.client.setex(key, self.TTL_48_HOURS, json.dumps(request))
+                populated += 1
+
+            logger.info(f"📊 Populated {populated} mock requests")
+            return populated
+        except Exception as e:
+            logger.error(f"Failed to populate mock requests: {e}")
+            return 0
+
+    def get_stats(self) -> Dict[str, Any]:
+        """Get Redis statistics"""
+        if not self.client:
+            return {'status': 'disconnected'}
+
+        try:
+            pending_count = len(self.client.keys("request:pending:*"))
+            processing_count = len(self.client.keys("request:processing:*"))
+            completed_count = len(self.client.keys("request:completed:*"))
+            total_keys = len(self.client.keys("*"))
+
+            info = self.client.info()
+
+            return {
+                'status': 'connected',
+                'pending_requests': pending_count,
+                'processing_requests': processing_count,
+                'completed_requests': completed_count,
+                'total_keys': total_keys,
+                'memory_used': info.get('used_memory_human', 'N/A'),
+                'connected_clients': info.get('connected_clients', 0)
+            }
+        except Exception as e:
+            logger.error(f"Failed to get Redis stats: {e}")
+            return {'status': 'error', 'error': str(e)}
+
+    def cleanup_expired_keys(self) -> int:
+        """Cleanup expired keys manually"""
+        if not self.client:
+            return 0
+
+        try:
+            patterns = ["request:*", "completions:*", "session:*"]
+            cleaned = 0
+
+            for pattern in patterns:
+                keys = self.client.keys(pattern)
+                for key in keys:
+                    ttl = self.client.ttl(key)
+                    if ttl == -2:
+                        continue
+                    elif ttl == -1:
+                        self.client.expire(key, self.TTL_48_HOURS)
+                        cleaned += 1
+
+            return cleaned
+        except Exception as e:
+            logger.error(f"Cleanup failed: {e}")
+            return 0
+FILE: pinger/request_processor.py
+#!/usr/bin/env python3
+"""
+Request Processor for Pinger Service
+Handles the processing of scan requests
+"""
+
+import logging
+import json
+import os
+from typing import Dict, Any, List
+from .redis_client import RedisClient
+from .scanner_client import ScannerClient
+from .result_formatter import ResultFormatter
+
+logger = logging.getLogger(__name__)
+
+class RequestProcessor:
+    def __init__(self):
+        self.redis_client = RedisClient()
+        self.scanner_client = ScannerClient()
+        self.result_formatter = ResultFormatter()
+
+    def load_mock_data(self) -> List[Dict[str, Any]]:
+        """Load mock data from JSON file"""
+        possible_paths = [
+            '/app/mocks/mockRequest.json',
+            '/mocks/mockRequest.json',
+            './mocks/mockRequest.json',
+            '/app/redis/mocks/mockRequest.json'
+        ]
+
+        for path in possible_paths:
+            try:
+                if os.path.exists(path):
+                    with open(path, 'r') as f:
+                        data = json.load(f)
+                    logger.info(f"✅ Loaded mock data from {path}")
+                    return data.get('scan_requests', [])
+            except Exception as e:
+                logger.debug(f"Failed to load from {path}: {e}")
+                continue
+
+        logger.warning("⚠️ No mock data file found, creating basic requests...")
+        return self._create_basic_mock_data()
+
+    def _create_basic_mock_data(self) -> List[Dict[str, Any]]:
+        """Create basic mock data if file not found"""
+        return [
+            {
+                "user_id": "system_user_001",
+                "project_id": "proj_target_system_001",
+                "auth_token": "VALID_TOKEN",
+                "target": "target",
+                "scanType": "system-full",
+                "status": "submitted"
+            },
+            {
+                "user_id": "system_user_002",
+                "project_id": "proj_target_web_001",
+                "auth_token": "VALID_TOKEN",
+                "target": "http://target:80",
+                "scanType": "web",
+                "status": "submitted"
+            }
+        ]
+
+    def ensure_requests_available(self) -> bool:
+        """Ensure there are requests in Redis, populate if empty"""
+        try:
+            pending_requests = self.redis_client.get_pending_requests()
+
+            if not pending_requests:
+                logger.info("🔄 No requests found in Redis, loading mock data...")
+                mock_data = self.load_mock_data()
+
+                if mock_data:
+                    populated_count = self.redis_client.populate_mock_requests(mock_data)
+                    logger.info(f"✅ Populated {populated_count} mock requests")
+                    return populated_count > 0
+                else:
+                    logger.warning("⚠️ No mock data available to populate")
+                    return False
+            else:
+                logger.info(f"📋 Found {len(pending_requests)} pending requests")
+                return True
+
+        except Exception as e:
+            logger.error(f"Failed to ensure requests availability: {e}")
+            return False
+
+    def process_single_request(self, request: Dict[str, Any]) -> bool:
+        """Process a single scan request"""
+        try:
+            request_id = request.get('id', 'unknown')
+            target = request.get('target', 'unknown')
+            scan_type = request.get('scanType', 'unknown')
+
+            logger.info(f"🔄 Processing request {request_id}: {scan_type} scan of {target}")
+
+            if not self.redis_client.mark_request_processing(request):
+                logger.error(f"Failed to mark request {request_id} as processing")
+                return False
+
+            scan_results = self.scanner_client.execute_scan(request)
+
+            if self.redis_client.store_completed_request(request, scan_results):
+                formatted_results = self.result_formatter.format_scan_results(
+                    {**request, 'completed_at': scan_results.get('completed_at')},
+                    scan_results
+                )
+                print(formatted_results)
+
+                logger.info(f"✅ Successfully processed request {request_id}")
+                return True
+            else:
+                logger.error(f"Failed to store results for request {request_id}")
+                return False
+
+        except Exception as e:
+            logger.error(f"Failed to process request: {e}")
+            return False
+
+    def process_all_pending_requests(self) -> int:
+        """Process all pending requests"""
+        try:
+            pending_requests = self.redis_client.get_pending_requests()
+
+            if not pending_requests:
+                return 0
+
+            processed_count = 0
+            for request in pending_requests:
+                if self.process_single_request(request):
+                    processed_count += 1
+                else:
+                    logger.warning(f"Failed to process request {request.get('id', 'unknown')}")
+
+            return processed_count
+
+        except Exception as e:
+            logger.error(f"Failed to process pending requests: {e}")
+            return 0
+
+    def get_system_status(self) -> Dict[str, Any]:
+        """Get comprehensive system status"""
+        redis_stats = self.redis_client.get_stats()
+        scanner_stats = self.scanner_client.get_scanner_stats()
+
+        return {
+            'redis': redis_stats,
+            'scanners': scanner_stats,
+            'timestamp': 'N/A'
+        }
+
+    def cleanup_old_data(self) -> int:
+        """Cleanup expired data"""
+        return self.redis_client.cleanup_expired_keys()
+FILE: pinger/result_formatter.py
+#!/usr/bin/env python3
+"""
+Result Formatter for Pinger Service
+Formats scan results into readable tables and reports
+"""
+
+import logging
+from typing import Dict, Any, List
+from tabulate import tabulate
+from colorama import Fore, Back, Style, init
+
+init(autoreset=True)
+
+logger = logging.getLogger(__name__)
+
+class ResultFormatter:
+    def __init__(self):
+        self.severity_colors = {
+            'critical': Fore.RED + Style.BRIGHT,
+            'high': Fore.RED,
+            'medium': Fore.YELLOW,
+            'low': Fore.CYAN,
+            'info': Fore.BLUE
+        }
+        self.status_colors = {
+            'completed': Fore.GREEN,
+            'error': Fore.RED,
+            'timeout': Fore.YELLOW,
+            'processing': Fore.CYAN
+        }
+
+    def format_scan_results(self, request: Dict[str, Any], results: Dict[str, Any]) -> str:
+        """Format complete scan results"""
+        output = []
+
+        output.append(self._format_header(request, results))
+
+        output.append(self._format_summary(results))
+
+        if results.get('vulnerabilities'):
+            output.append(self._format_vulnerabilities_table(results['vulnerabilities']))
+
+        if results.get('scanner_results'):
+            output.append(self._format_scanner_results(results['scanner_results']))
+
+        return '\n'.join(output)
+
+    def _format_header(self, request: Dict[str, Any], results: Dict[str, Any]) -> str:
+        """Format scan header"""
+        status = results.get('status', 'unknown')
+        color = self.status_colors.get(status, Fore.WHITE)
+
+        header_data = [
+            ['Scan ID', request.get('id', 'N/A')],
+            ['Target', request.get('target', 'N/A')],
+            ['Scan Type', request.get('scanType', 'N/A')],
+            ['Status', f"{color}{status.upper()}{Style.RESET_ALL}"],
+            ['Completed At', request.get('completed_at', 'N/A')],
+            ['Processing Time', f"{request.get('processing_time_seconds', 0):.2f}s"]
+        ]
+
+        return f"\n{'='*80}\n🔍 SCAN RESULTS\n{'='*80}\n" + \
+               tabulate(header_data, headers=['Field', 'Value'], tablefmt='grid')
+
+    def _format_summary(self, results: Dict[str, Any]) -> str:
+        """Format vulnerability summary"""
+        summary = results.get('summary', {})
+
+        if not summary:
+            return "\n📊 SUMMARY: No summary data available"
+
+        summary_data = []
+        total_vulns = summary.get('total', 0)
+
+        for severity in ['critical', 'high', 'medium', 'low', 'info']:
+            count = summary.get(severity, 0)
+            color = self.severity_colors.get(severity, Fore.WHITE)
+            summary_data.append([
+                f"{color}{severity.upper()}{Style.RESET_ALL}",
+                f"{color}{count}{Style.RESET_ALL}"
+            ])
+
+        summary_data.append([
+            f"{Style.BRIGHT}TOTAL{Style.RESET_ALL}",
+            f"{Style.BRIGHT}{total_vulns}{Style.RESET_ALL}"
+        ])
+
+        return f"\n📊 VULNERABILITY SUMMARY\n" + \
+               tabulate(summary_data, headers=['Severity', 'Count'], tablefmt='grid')
+
+    def _format_vulnerabilities_table(self, vulnerabilities: List[Dict[str, Any]]) -> str:
+        """Format vulnerabilities as a table"""
+        if not vulnerabilities:
+            return "\n✅ No vulnerabilities found"
+
+        vuln_data = []
+        for i, vuln in enumerate(vulnerabilities, 1):
+            severity = vuln.get('severity', 'unknown')
+            color = self.severity_colors.get(severity, Fore.WHITE)
+
+            vuln_data.append([
+                i,
+                f"{color}{severity.upper()}{Style.RESET_ALL}",
+                vuln.get('title', 'N/A')[:50] + ('...' if len(vuln.get('title', '')) > 50 else ''),
+                vuln.get('location', 'N/A')[:30] + ('...' if len(vuln.get('location', '')) > 30 else ''),
+                vuln.get('description', 'N/A')[:40] + ('...' if len(vuln.get('description', '')) > 40 else '')
+            ])
+
+        return f"\n🚨 VULNERABILITIES ({len(vulnerabilities)} found)\n" + \
+               tabulate(vuln_data,
+                       headers=['
+                       tablefmt='grid')
+
+    def _format_scanner_results(self, scanner_results: Dict[str, Any]) -> str:
+        """Format scanner-specific results"""
+        output = ["\n🔧 SCANNER DETAILS"]
+
+        for scanner_name, scanner_data in scanner_results.items():
+            if isinstance(scanner_data, dict):
+                vuln_count = len(scanner_data.get('vulnerabilities', []))
+                status = scanner_data.get('status', 'unknown')
+
+                scanner_info = [
+                    ['Scanner', scanner_name.upper()],
+                    ['Status', status],
+                    ['Vulnerabilities Found', vuln_count]
+                ]
+
+                if scanner_data.get('error'):
+                    scanner_info.append(['Error', scanner_data['error']])
+
+                output.append(
+                    tabulate(scanner_info, headers=['Field', 'Value'], tablefmt='simple')
+                )
+            else:
+                output.append(f"\n{scanner_name.upper()} Output:")
+                output.append("-" * 40)
+                output.append(str(scanner_data)[:500] + ('...' if len(str(scanner_data)) > 500 else ''))
+
+        return '\n'.join(output)
+
+    def format_monitoring_status(self, redis_stats: Dict[str, Any], scanner_stats: Dict[str, Any]) -> str:
+        """Format monitoring status"""
+        redis_status = "🟢 CONNECTED" if redis_stats.get('status') == 'connected' else "🔴 DISCONNECTED"
+
+        go_status = "🟢" if scanner_stats.get('go_middleware', {}).get('available') else "🔴"
+        python_status = "🟢" if scanner_stats.get('python_backend', {}).get('available') else "🔴"
+
+        status_data = [
+            ['Redis Cache', redis_status],
+            ['Go Middleware', f"{go_status} {'Available' if go_status == '🟢' else 'Unavailable'}"],
+            ['Python Backend', f"{python_status} {'Available' if python_status == '🟢' else 'Unavailable'}"],
+            ['Pending Requests', redis_stats.get('pending_requests', 0)],
+            ['Processing Requests', redis_stats.get('processing_requests', 0)],
+            ['Completed Requests', redis_stats.get('completed_requests', 0)],
+            ['Memory Usage', redis_stats.get('memory_used', 'N/A')]
+        ]
+
+        return f"📊 SYSTEM STATUS - {Style.BRIGHT}{Fore.CYAN}BlackFlag Scanner{Style.RESET_ALL}\n" + \
+               tabulate(status_data, headers=['Component', 'Status'], tablefmt='simple')
+FILE: pinger/scanner_client.py
+#!/usr/bin/env python3
+"""
+Scanner Client for Pinger Service
+Handles communication with scanner services
+"""
+
+import requests
+import logging
+from typing import Dict, Any, Optional
+import json
+
+logger = logging.getLogger(__name__)
+
+class ScannerClient:
+    def __init__(self):
+        self.go_middleware_url = "http://127.0.0.1:5000"
+        self.python_backend_url = "http://127.0.0.1:8000"
+        self.timeout = 300
+
+    def is_scanner_available(self) -> Dict[str, bool]:
+        """Check if scanner services are available"""
+        status = {
+            'go_middleware': False,
+            'python_backend': False
+        }
+
+        try:
+            response = requests.get(f"{self.go_middleware_url}/", timeout=3)
+            status['go_middleware'] = True
+        except requests.exceptions.ConnectionError:
+            status['go_middleware'] = False
+        except:
+            status['go_middleware'] = True
+
+        try:
+            response = requests.get(f"{self.python_backend_url}/", timeout=3)
+            status['python_backend'] = response.status_code == 200
+        except:
+            status['python_backend'] = False
+
+        return status
+
+    def execute_scan(self, request: Dict[str, Any]) -> Dict[str, Any]:
+        """Execute scan request through Go middleware"""
+        try:
+            scan_type = request.get('scanType', '')
+            target = request.get('target', '')
+
+            logger.info(f"🔍 Executing {scan_type} scan on {target}")
+
+            scan_request = {
+                'userId': request.get('user_id', 'system'),
+                'authToken': 'VALID_TOKEN',
+                'scanType': scan_type,
+                'target': target,
+                'status': 'processing'
+            }
+
+            response = requests.post(
+                f"{self.go_middleware_url}/scan",
+                json=scan_request,
+                timeout=self.timeout,
+                headers={'Content-Type': 'application/json'}
+            )
+
+            if response.status_code == 200:
+                result = response.json()
+                logger.info(f"✅ Scan completed for {target}")
+                return result
+            else:
+                error_msg = f"Scanner returned status {response.status_code}: {response.text}"
+                logger.error(error_msg)
+                return {
+                    'status': 'error',
+                    'error': error_msg,
+                    'target': target,
+                    'scanType': scan_type
+                }
+
+        except requests.exceptions.Timeout:
+            error_msg = f"Scan timeout for {target}"
+            logger.error(error_msg)
+            return {
+                'status': 'timeout',
+                'error': error_msg,
+                'target': target,
+                'scanType': scan_type
+            }
+        except Exception as e:
+            error_msg = f"Scan failed for {target}: {str(e)}"
+            logger.error(error_msg)
+            return {
+                'status': 'error',
+                'error': error_msg,
+                'target': target,
+                'scanType': scan_type
+            }
+
+    def get_scanner_stats(self) -> Dict[str, Any]:
+        """Get scanner service statistics"""
+        availability = self.is_scanner_available()
+
+        stats = {
+            'go_middleware': {
+                'available': availability['go_middleware'],
+                'url': self.go_middleware_url
+            },
+            'python_backend': {
+                'available': availability['python_backend'],
+                'url': self.python_backend_url
+            }
+        }
+
+        try:
+            if availability['python_backend']:
+                response = requests.get(f"{self.python_backend_url}/", timeout=5)
+                if response.status_code == 200:
+                    backend_info = response.json()
+                    stats['python_backend']['info'] = backend_info
+        except:
+            pass
+
+        return stats
+FILE: scanners/base.py
+class BaseScanner:
+    """Base scanner interface.
+
+    Concrete scanner services must implement `scan()` and return a
+    serializable Python object (dict/str) describing the results.
+    """
+
+    def scan(self, target: str, **kwargs):
+        raise NotImplementedError("scan() must be implemented by subclasses")
+FILE: scanners/code_service.py
+from scanners.base import BaseScanner
+import logging
+
+logger = logging.getLogger(__name__)
 
 class CodeScannerService(BaseScanner):
-    \"\"\"Placeholder code scanner service for static code analysis.
-
+    """Placeholder code scanner service for static code analysis.
 
     Implement your SAST/static-analysis wrapper here. Currently returns a
     standardized empty response until real analyzers are wired in.
-    \"\"\"
-
+    """
 
     def scan(self, target: str, **kwargs):
-        logger.info(f\"CodeScannerService: analyzing {target}\")
-        # TODO: integrate static analyzers (bandit, semgrep, etc.)
+        logger.info(f"CodeScannerService: analyzing {target}")
         return {
-        \"status\": \"success\",
-        \"target\": target,
-        \"vulnerabilities\": [],
-        \"results\": \"No code scanners integrated yet\"
-        }"
-
-scanners\factory.py="from scanners.system_service import SystemScannerService
+        "status": "success",
+        "target": target,
+        "vulnerabilities": [],
+        "results": "No code scanners integrated yet"
+        }
+FILE: scanners/factory.py
+from scanners.system_service import SystemScannerService
 from scanners.web_service import WebScannerService
 from scanners.code_service import CodeScannerService
-
-
-
 
 class ScannerFactory:
     @staticmethod
     def get_service(kind: str):
         kind = kind.lower()
-        if kind in (\"system\", \"system-quick\", \"system-full\", \"system-vuln\"):
+        if kind in ("system", "system-quick", "system-full", "system-vuln"):
             return SystemScannerService()
-        if kind == \"web\":
+        if kind == "web":
             return WebScannerService()
-        if kind == \"code\":
+        if kind == "code":
             return CodeScannerService()
-        raise ValueError(f\"Unknown scanner kind: {kind}\")"
-
-scanners\system_service.py="from typing import Any
+        raise ValueError(f"Unknown scanner kind: {kind}")
+FILE: scanners/system_service.py
+from typing import Any
 from scanners.base import BaseScanner
 from system_scanners.scanner import run_nmap_scan
 import logging
 
-
 logger = logging.getLogger(__name__)
 
-
-
-
 class SystemScannerService(BaseScanner):
-    \"\"\"High-level service for system (network/host) scanning.
-
+    """High-level service for system (network/host) scanning.
 
     Available scan_type values (string):
-    - \"quick\" : quick/top-ports scan
-    - \"full\" : full portspace (-p-)
-    - \"vuln\" : version + default scripts (-sV -sC)
-
+    - "quick" : quick/top-ports scan
+    - "full" : full portspace (-p-)
+    - "vuln" : version + default scripts (-sV -sC)
 
     The service normalizes results into a dict with keys:
-    - status: \"success\" / \"error\"
+    - status: "success" / "error"
     - target
     - results: raw nmap output (string) or error message
-    \"\"\"
+    """
 
-
-    def scan(self, target: str, scan_type: str = \"quick\") -> Any:
-        logger.info(f\"SystemScannerService: scanning {target} (type={scan_type})\")
-
+    def scan(self, target: str, scan_type: str = "quick") -> Any:
+        logger.info(f"SystemScannerService: scanning {target} (type={scan_type})")
 
         try:
             raw = run_nmap_scan(target, scan_type)
             return {
-            \"status\": \"success\",
-            \"target\": target,
-            \"results\": raw
+            "status": "success",
+            "target": target,
+            "results": raw
             }
         except Exception as e:
-            logger.exception(\"System scan error\")
+            logger.exception("System scan error")
             return {
-            \"status\": \"error\",
-            \"target\": target,
-            \"results\": str(e)
-            }"
-
-scanners\web_service.py="from typing import Any, Dict
+            "status": "error",
+            "target": target,
+            "results": str(e)
+            }
+FILE: scanners/web_service.py
+from typing import Any, Dict
 from scanners.base import BaseScanner
 from web_scanners.nikto_scanner import run_nikto_scan
 from web_scanners.sqlmap_scanner import run_sqlmap_scan
@@ -561,119 +1076,111 @@ from web_scanners.source_analyzer import analyze_source_code
 from web_scanners.config_checker import check_config_exposure
 import logging
 
-
 logger = logging.getLogger(__name__)
 class WebScannerService(BaseScanner):
-    \"\"\"Orchestrates web vulnerability scanners and returns unified output.
-
+    """Orchestrates web vulnerability scanners and returns unified output.
 
     The service runs the configured web scanners and returns a dict with
     structured results. It does not raise; it returns per-tool result objects.
-    \"\"\"
+    """
     def scan(self, target: str, **kwargs) -> Dict[str, Any]:
-        logger.info(f\"WebScannerService: running web scans for {target}\")
-
+        logger.info(f"WebScannerService: running web scans for {target}")
 
         output: Dict[str, Any] = {
-        \"status\": \"success\",
-        \"target\": target,
-        \"vulnerabilities\": [],
-        \"results\": {}
+        "status": "success",
+        "target": target,
+        "vulnerabilities": [],
+        "results": {}
         }
         try:
             try:
                 nikto_res = run_nikto_scan(target)
-                output[\"results\"][\"nikto\"] = nikto_res
-                if isinstance(nikto_res, dict) and nikto_res.get(\"vulnerabilities\"):
-                    output[\"vulnerabilities\"].extend(nikto_res.get(\"vulnerabilities\"))
+                output["results"]["nikto"] = nikto_res
+                if isinstance(nikto_res, dict) and nikto_res.get("vulnerabilities"):
+                    output["vulnerabilities"].extend(nikto_res.get("vulnerabilities"))
             except Exception as e:
-                logger.exception(\"nikto failed\")
-                output[\"results\"][\"nikto_error\"] = str(e)
-            
+                logger.exception("nikto failed")
+                output["results"]["nikto_error"] = str(e)
+
             try:
                 headers_res = check_security_headers(target)
-                output[\"results\"][\"headers\"] = headers_res
-                if isinstance(headers_res, dict) and headers_res.get(\"vulnerabilities\"):
-                    output[\"vulnerabilities\"].extend(headers_res.get(\"vulnerabilities\"))
+                output["results"]["headers"] = headers_res
+                if isinstance(headers_res, dict) and headers_res.get("vulnerabilities"):
+                    output["vulnerabilities"].extend(headers_res.get("vulnerabilities"))
             except Exception as e:
-                logger.exception(\"headers check failed\")
-                output[\"results\"][\"headers_error\"] = str(e)
-
+                logger.exception("headers check failed")
+                output["results"]["headers_error"] = str(e)
 
             try:
                 dir_res = run_directory_scan(target)
-                output[\"results\"][\"directory\"] = dir_res
-                if isinstance(dir_res, dict) and dir_res.get(\"vulnerabilities\"):
-                    output[\"vulnerabilities\"].extend(dir_res.get(\"vulnerabilities\"))
+                output["results"]["directory"] = dir_res
+                if isinstance(dir_res, dict) and dir_res.get("vulnerabilities"):
+                    output["vulnerabilities"].extend(dir_res.get("vulnerabilities"))
             except Exception as e:
-                logger.exception(\"directory scan failed\")
-                output[\"results\"][\"directory_error\"] = str(e)
-
+                logger.exception("directory scan failed")
+                output["results"]["directory_error"] = str(e)
 
             try:
                 xss_res = run_xss_test(target)
-                output[\"results\"][\"xss\"] = xss_res
-                if isinstance(xss_res, dict) and xss_res.get(\"vulnerabilities\"):
-                    output[\"vulnerabilities\"].extend(xss_res.get(\"vulnerabilities\"))
+                output["results"]["xss"] = xss_res
+                if isinstance(xss_res, dict) and xss_res.get("vulnerabilities"):
+                    output["vulnerabilities"].extend(xss_res.get("vulnerabilities"))
             except Exception as e:
-                logger.exception(\"xss test failed\")
-                output[\"results\"][\"xss_error\"] = str(e)
-
+                logger.exception("xss test failed")
+                output["results"]["xss_error"] = str(e)
 
             try:
                 sql_res = run_sqlmap_scan(target)
-                output[\"results\"][\"sqlmap\"] = sql_res
-                if isinstance(sql_res, dict) and sql_res.get(\"vulnerabilities\"):
-                    output[\"vulnerabilities\"].extend(sql_res.get(\"vulnerabilities\"))
+                output["results"]["sqlmap"] = sql_res
+                if isinstance(sql_res, dict) and sql_res.get("vulnerabilities"):
+                    output["vulnerabilities"].extend(sql_res.get("vulnerabilities"))
             except Exception as e:
-                logger.exception(\"sqlmap failed\")
-                output[\"results\"][\"sqlmap_error\"] = str(e)
+                logger.exception("sqlmap failed")
+                output["results"]["sqlmap_error"] = str(e)
 
             try:
                 source_res = analyze_source_code(target)
-                output[\"results\"][\"source\"] = source_res
-                if isinstance(source_res, dict) and source_res.get(\"vulnerabilities\"):
-                    output[\"vulnerabilities\"].extend(source_res.get(\"vulnerabilities\"))
+                output["results"]["source"] = source_res
+                if isinstance(source_res, dict) and source_res.get("vulnerabilities"):
+                    output["vulnerabilities"].extend(source_res.get("vulnerabilities"))
             except Exception as e:
-                logger.exception(\"source analysis failed\")
-                output[\"results\"][\"source_error\"] = str(e)
-
+                logger.exception("source analysis failed")
+                output["results"]["source_error"] = str(e)
 
             try:
                 config_res = check_config_exposure(target)
-                output[\"results\"][\"config\"] = config_res
-                if isinstance(config_res, dict) and config_res.get(\"vulnerabilities\"):
-                    output[\"vulnerabilities\"].extend(config_res.get(\"vulnerabilities\"))
+                output["results"]["config"] = config_res
+                if isinstance(config_res, dict) and config_res.get("vulnerabilities"):
+                    output["vulnerabilities"].extend(config_res.get("vulnerabilities"))
             except Exception as e:
-                logger.exception(\"config check failed\")
-                output[\"results\"][\"config_error\"] = str(e)
+                logger.exception("config check failed")
+                output["results"]["config_error"] = str(e)
         except Exception:
-# Generic fallback
-            logger.exception(\"web scan pipeline encountered an error\")
-            output[\"status\"] = \"error\"
+            logger.exception("web scan pipeline encountered an error")
+            output["status"] = "error"
 
-        return output"
-
-system_scanners\scanner.py="import subprocess
+        return output
+FILE: system_scanners/scanner.py
+import subprocess
 import logging
 
 logger = logging.getLogger(__name__)
 
-def run_nmap_scan(target: str, scan_type: str = \"quick\") -> str:
-    \"\"\"
+def run_nmap_scan(target: str, scan_type: str = "quick") -> str:
+    """
     Execute nmap scan against target
-    \"\"\"
-    
+    """
+
     scan_commands = {
-        \"quick\": [\"nmap\", \"-F\", \"-T4\", target],
-        \"full\": [\"nmap\", \"-p-\", \"-T4\", target],
-        \"vuln\": [\"nmap\", \"-sV\", \"-sC\", target],
+        "quick": ["nmap", "-F", "-T4", target],
+        "full": ["nmap", "-p-", "-T4", target],
+        "vuln": ["nmap", "-sV", "-sC", target],
     }
-    
-    command = scan_commands.get(scan_type, scan_commands[\"quick\"])
-    
-    logger.info(f\"Executing: {' '.join(command)}\")
-    
+
+    command = scan_commands.get(scan_type, scan_commands["quick"])
+
+    logger.info(f"Executing: {' '.join(command)}")
+
     try:
         result = subprocess.run(
             command,
@@ -681,19 +1188,527 @@ def run_nmap_scan(target: str, scan_type: str = \"quick\") -> str:
             text=True,
             timeout=300
         )
-        
+
         if result.returncode == 0:
             return result.stdout
         else:
-            return f\"Scan failed:\n{result.stderr}\"
-    
-    except subprocess.TimeoutExpired:
-        return \"Scan timeout - target may be unreachable\"
-    except Exception as e:
-        logger.error(f\"Scan error: {str(e)}\")
-        return f\"Error: {str(e)}\""
+            return f"Scan failed:\n{result.stderr}"
 
-web_scanners\config_checker.py="import requests
+    except subprocess.TimeoutExpired:
+        return "Scan timeout - target may be unreachable"
+    except Exception as e:
+        logger.error(f"Scan error: {str(e)}")
+        return f"Error: {str(e)}"
+FILE: utils/clean_redis.py
+#!/usr/bin/env python3
+"""
+Redis Database Cleaner
+Cleans all scanner-related data from Redis database
+"""
+
+import redis
+import json
+import sys
+from datetime import datetime
+from typing import Dict, List, Any
+
+class RedisCleanup:
+    def __init__(self, host='redis-cache', port=6379, db=0):
+        self.host = host
+        self.port = port
+        self.db = db
+        self.client = None
+        self.connect()
+
+    def connect(self):
+        """Connect to Redis server"""
+        try:
+            self.client = redis.Redis(
+                host=self.host,
+                port=self.port,
+                db=self.db,
+                decode_responses=True,
+                socket_connect_timeout=10,
+                socket_timeout=10
+            )
+            self.client.ping()
+            print(f"✅ Connected to Redis at {self.host}:{self.port}")
+            return True
+        except Exception as e:
+            print(f"❌ Failed to connect to Redis: {e}")
+            return False
+
+    def get_all_scanner_keys(self) -> Dict[str, List[str]]:
+        """Get all scanner-related keys organized by type"""
+        if not self.client:
+            return {}
+
+        key_patterns = {
+            'pending_requests': 'request:pending:*',
+            'processing_requests': 'request:processing:*',
+            'completed_requests': 'request:completed:*',
+            'recent_completions': 'completions:recent',
+            'user_sessions': 'session:*',
+            'system_metrics': 'metrics:*',
+            'cache_data': 'cache:*'
+        }
+
+        all_keys = {}
+        for category, pattern in key_patterns.items():
+            keys = self.client.keys(pattern)
+            all_keys[category] = keys
+
+        return all_keys
+
+    def show_current_data_summary(self):
+        """Show summary of current data before cleaning"""
+        print("\n" + "="*80)
+        print("📊 CURRENT REDIS DATA SUMMARY")
+        print("="*80)
+
+        all_keys = self.get_all_scanner_keys()
+        total_keys = 0
+
+        for category, keys in all_keys.items():
+            count = len(keys)
+            total_keys += count
+            status_icon = "📋" if count > 0 else "📪"
+            print(f"{status_icon} {category.replace('_', ' ').title()}: {count} keys")
+
+            if keys and count <= 3:
+                for key in keys:
+                    print(f"   └── {key}")
+            elif keys and count > 3:
+                for key in keys[:2]:
+                    print(f"   ├── {key}")
+                print(f"   └── ... and {count-2} more")
+
+        print(f"\n📊 Total Scanner Keys: {total_keys}")
+
+        try:
+            info = self.client.info()
+            memory_used = info.get('used_memory_human', 'N/A')
+            total_keys_redis = info.get('db0', {}).get('keys', 0)
+            print(f"💾 Memory Usage: {memory_used}")
+            print(f"🔑 Total Redis Keys: {total_keys_redis}")
+        except:
+            pass
+
+    def clean_by_category(self, categories: List[str] = None):
+        """Clean specific categories or all if none specified"""
+        if not self.client:
+            print("❌ Not connected to Redis")
+            return
+
+        all_keys = self.get_all_scanner_keys()
+
+        if categories is None:
+            categories = list(all_keys.keys())
+
+        total_deleted = 0
+
+        print(f"\n🧹 CLEANING REDIS DATA")
+        print("="*50)
+
+        for category in categories:
+            if category not in all_keys:
+                print(f"⚠️ Category '{category}' not found")
+                continue
+
+            keys = all_keys[category]
+            if not keys:
+                print(f"📪 {category}: No keys to delete")
+                continue
+
+            deleted_count = 0
+            for key in keys:
+                try:
+                    result = self.client.delete(key)
+                    if result:
+                        deleted_count += 1
+                except Exception as e:
+                    print(f"❌ Failed to delete {key}: {e}")
+
+            total_deleted += deleted_count
+            status_icon = "✅" if deleted_count > 0 else "📪"
+            print(f"{status_icon} {category}: Deleted {deleted_count}/{len(keys)} keys")
+
+        print(f"\n✅ Total keys deleted: {total_deleted}")
+        return total_deleted
+
+    def clean_all(self):
+        """Clean all scanner-related data"""
+        self.show_current_data_summary()
+
+        print(f"\n⚠️  WARNING: This will delete ALL scanner data from Redis!")
+        response = input("Are you sure you want to continue? (yes/no): ").lower()
+
+        if response != 'yes':
+            print("❌ Cleanup cancelled")
+            return False
+
+        deleted = self.clean_by_category()
+
+        if deleted > 0:
+            print(f"\n🎉 Successfully cleaned Redis database!")
+            print(f"📊 Deleted {deleted} keys")
+
+            print(f"\n📋 FINAL STATE:")
+            self.show_current_data_summary()
+        else:
+            print("📪 No data found to clean")
+
+        return True
+
+    def clean_specific(self, category: str):
+        """Clean specific category only"""
+        self.show_current_data_summary()
+
+        print(f"\n⚠️  WARNING: This will delete all '{category}' data!")
+        response = input(f"Delete all {category}? (yes/no): ").lower()
+
+        if response != 'yes':
+            print("❌ Cleanup cancelled")
+            return False
+
+        deleted = self.clean_by_category([category])
+        print(f"✅ Cleaned {category}: {deleted} keys deleted")
+        return True
+
+def main():
+    print("🧹 Redis Database Cleaner")
+    print("="*50)
+
+    import os
+    if os.path.exists('/.dockerenv'):
+        redis_host = 'redis-cache'
+        print("🐳 Running in Docker container")
+    else:
+        redis_host = 'localhost'
+        print("💻 Running on host machine")
+
+    cleaner = RedisCleanup(host=redis_host)
+
+    if not cleaner.client:
+        print("❌ Cannot connect to Redis. Exiting.")
+        sys.exit(1)
+
+    if len(sys.argv) > 1:
+        category = sys.argv[1]
+        available_categories = [
+            'pending_requests', 'processing_requests', 'completed_requests',
+            'recent_completions', 'user_sessions', 'system_metrics', 'cache_data'
+        ]
+
+        if category == 'list':
+            print(f"\nAvailable categories:")
+            for cat in available_categories:
+                print(f"  - {cat}")
+            return
+        elif category in available_categories:
+            cleaner.clean_specific(category)
+        else:
+            print(f"❌ Invalid category: {category}")
+            print(f"Available: {', '.join(available_categories)}")
+            print(f"Use 'list' to see all categories")
+    else:
+        cleaner.clean_all()
+
+if __name__ == "__main__":
+    main()
+FILE: utils/show_redis.py
+#!/usr/bin/env python3
+"""
+Redis Data Viewer
+Shows all Redis data in exact format as currently stored
+"""
+
+import redis
+import json
+import sys
+from datetime import datetime
+from typing import Dict, List, Any
+from tabulate import tabulate
+
+class RedisViewer:
+    def __init__(self, host='redis-cache', port=6379, db=0):
+        self.host = host
+        self.port = port
+        self.db = db
+        self.client = None
+        self.connect()
+
+    def connect(self):
+        """Connect to Redis server"""
+        try:
+            self.client = redis.Redis(
+                host=self.host,
+                port=self.port,
+                db=self.db,
+                decode_responses=True,
+                socket_connect_timeout=10,
+                socket_timeout=10
+            )
+            self.client.ping()
+            print(f"✅ Connected to Redis at {self.host}:{self.port}")
+            return True
+        except Exception as e:
+            print(f"❌ Failed to connect to Redis: {e}")
+            return False
+
+    def get_redis_info(self):
+        """Get Redis server information"""
+        if not self.client:
+            return {}
+
+        try:
+            info = self.client.info()
+            return {
+                'redis_version': info.get('redis_version', 'Unknown'),
+                'used_memory_human': info.get('used_memory_human', 'N/A'),
+                'connected_clients': info.get('connected_clients', 0),
+                'total_commands_processed': info.get('total_commands_processed', 0),
+                'keyspace': info.get('db0', {})
+            }
+        except:
+            return {}
+
+    def show_header(self):
+        """Show header with Redis info"""
+        print("📊 REDIS DATABASE VIEWER")
+        print("="*80)
+        print(f"🕐 Current Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+
+        redis_info = self.get_redis_info()
+        if redis_info:
+            print(f"🔧 Redis Version: {redis_info.get('redis_version', 'N/A')}")
+            print(f"💾 Memory Usage: {redis_info.get('used_memory_human', 'N/A')}")
+            print(f"👥 Connected Clients: {redis_info.get('connected_clients', 0)}")
+
+            keyspace = redis_info.get('keyspace', {})
+            if keyspace:
+                print(f"🔑 Total Keys: {keyspace.get('keys', 0)}")
+                print(f"⏰ Keys with TTL: {keyspace.get('expires', 0)}")
+
+        print("="*80)
+
+    def get_all_keys_by_pattern(self) -> Dict[str, List[str]]:
+        """Get all keys organized by pattern"""
+        if not self.client:
+            return {}
+
+        patterns = {
+            'Pending Requests': 'request:pending:*',
+            'Processing Requests': 'request:processing:*',
+            'Completed Requests': 'request:completed:*',
+            'Recent Completions': 'completions:recent',
+            'User Sessions': 'session:*',
+            'System Metrics': 'metrics:*',
+            'Cache Data': 'cache:*',
+            'Other Keys': '*'
+        }
+
+        categorized_keys = {}
+        all_found_keys = set()
+
+        for category, pattern in patterns.items():
+            keys = self.client.keys(pattern)
+            if category == 'Other Keys':
+                keys = [k for k in keys if k not in all_found_keys]
+            else:
+                all_found_keys.update(keys)
+
+            categorized_keys[category] = sorted(keys)
+
+        return categorized_keys
+
+    def format_json_value(self, value: str, max_length: int = 100) -> str:
+        """Format JSON value for display"""
+        try:
+            parsed = json.loads(value)
+            formatted = json.dumps(parsed, indent=2)
+            if len(formatted) > max_length:
+                return formatted[:max_length] + "...\n}"
+            return formatted
+        except:
+            if len(value) > max_length:
+                return value[:max_length] + "..."
+            return value
+
+    def show_key_details(self, key: str):
+        """Show detailed information about a specific key"""
+        if not self.client:
+            return
+
+        try:
+            key_type = self.client.type(key)
+            ttl = self.client.ttl(key)
+
+            print(f"\n🔑 KEY: {key}")
+            print("-" * 60)
+            print(f"Type: {key_type}")
+
+            if ttl == -1:
+                ttl_str = "No expiration"
+            elif ttl == -2:
+                ttl_str = "Key doesn't exist"
+            else:
+                ttl_str = f"{ttl} seconds"
+            print(f"TTL: {ttl_str}")
+
+            if key_type == 'string':
+                value = self.client.get(key)
+                print(f"Value:\n{self.format_json_value(value)}")
+
+            elif key_type == 'list':
+                length = self.client.llen(key)
+                print(f"List Length: {length}")
+
+                items = self.client.lrange(key, 0, 4)
+                for i, item in enumerate(items):
+                    print(f"  [{i}]: {self.format_json_value(item, 50)}")
+
+                if length > 5:
+                    print(f"  ... and {length - 5} more items")
+
+            elif key_type == 'hash':
+                hash_data = self.client.hgetall(key)
+                print("Hash Fields:")
+                for field, value in hash_data.items():
+                    print(f"  {field}: {self.format_json_value(value, 50)}")
+
+            elif key_type == 'set':
+                members = self.client.smembers(key)
+                print(f"Set Members ({len(members)}):")
+                for member in list(members)[:5]:
+                    print(f"  - {member}")
+                if len(members) > 5:
+                    print(f"  ... and {len(members) - 5} more")
+
+        except Exception as e:
+            print(f"❌ Error reading key {key}: {e}")
+
+    def show_category_summary(self):
+        """Show summary of all categories"""
+        categorized_keys = self.get_all_keys_by_pattern()
+
+        summary_data = []
+        total_keys = 0
+
+        for category, keys in categorized_keys.items():
+            count = len(keys)
+            total_keys += count
+
+            if count == 0:
+                status = "📪 Empty"
+            elif count < 5:
+                status = f"📋 {count} keys"
+            else:
+                status = f"📊 {count} keys"
+
+            sample = keys[0] if keys else "None"
+            summary_data.append([category, status, sample])
+
+        print(f"\n📋 CATEGORY SUMMARY (Total: {total_keys} keys)")
+        print(tabulate(summary_data, headers=['Category', 'Status', 'Sample Key'], tablefmt='grid'))
+
+        return categorized_keys
+
+    def show_all_data(self, detailed: bool = False):
+        """Show all Redis data"""
+        self.show_header()
+
+        categorized_keys = self.show_category_summary()
+
+        if detailed:
+            print(f"\n📄 DETAILED KEY DATA")
+            print("="*80)
+
+            for category, keys in categorized_keys.items():
+                if not keys:
+                    continue
+
+                print(f"\n📁 {category.upper()}")
+                print("="*60)
+
+                for key in keys:
+                    self.show_key_details(key)
+
+                    if key != keys[-1]:
+                        print("\n" + "-"*40)
+        else:
+            print(f"\n💡 Use --detailed flag to see full key contents")
+
+    def search_keys(self, pattern: str):
+        """Search for keys matching pattern"""
+        if not self.client:
+            return
+
+        keys = self.client.keys(pattern)
+        print(f"\n🔍 SEARCH RESULTS for pattern: {pattern}")
+        print("="*60)
+
+        if not keys:
+            print("📪 No keys found")
+            return
+
+        print(f"Found {len(keys)} keys:")
+        for key in sorted(keys):
+            print(f"🔑 {key}")
+
+        if keys:
+            print(f"\n📄 SAMPLE KEY DETAILS:")
+            for key in sorted(keys)[:3]:
+                self.show_key_details(key)
+
+def main():
+    print("📊 Redis Database Viewer")
+
+    import os
+    if os.path.exists('/.dockerenv'):
+        redis_host = 'redis-cache'
+        print("🐳 Running in Docker container")
+    else:
+        redis_host = 'localhost'
+        print("💻 Running on host machine")
+
+    viewer = RedisViewer(host=redis_host)
+
+    if not viewer.client:
+        print("❌ Cannot connect to Redis. Exiting.")
+        sys.exit(1)
+
+    detailed = '--detailed' in sys.argv or '-d' in sys.argv
+
+    search_pattern = None
+    for i, arg in enumerate(sys.argv):
+        if arg == '--search' or arg == '-s':
+            if i + 1 < len(sys.argv):
+                search_pattern = sys.argv[i + 1]
+
+    if search_pattern:
+        viewer.search_keys(search_pattern)
+    else:
+        viewer.show_all_data(detailed=detailed)
+
+if __name__ == "__main__":
+    main()
+FILE: web_scanners/__init__.py
+"""
+BlackFlag Security Scanner Modules
+"""
+
+__all__ = [
+    'nikto_scanner',
+    'sqlmap_scanner',
+    'xss_tester',
+    'directory_scanner',
+    'header_checker',
+    'source_analyzer',
+    'config_checker'
+]
+FILE: web_scanners/config_checker.py
+import requests
 import logging
 
 logger = logging.getLogger(__name__)
@@ -713,100 +1728,98 @@ SENSITIVE_FILES = [
 ]
 
 def check_config_exposure(target: str, files: list = None) -> dict:
-    \"\"\"
+    """
     Check for exposed configuration files
-    \"\"\"
+    """
     if files is None:
         files = SENSITIVE_FILES
-    
+
     vulnerabilities = []
-    
+
     for filename in files:
-        url = f\"{target.rstrip('/')}/{filename}\"
-        
+        url = f"{target.rstrip('/')}/{filename}"
+
         try:
             response = requests.get(url, timeout=5, allow_redirects=False)
-            
+
             if response.status_code == 200:
                 vulnerabilities.append({
-                    \"title\": f\"Exposed Configuration File: {filename}\",
-                    \"severity\": \"critical\" if filename == '.env' else \"high\",
-                    \"description\": f\"File {filename} is publicly accessible\",
-                    \"location\": url,
-                    \"recommendation\": f\"Block access to {filename} via server configuration\"
+                    "title": f"Exposed Configuration File: {filename}",
+                    "severity": "critical" if filename == '.env' else "high",
+                    "description": f"File {filename} is publicly accessible",
+                    "location": url,
+                    "recommendation": f"Block access to {filename} via server configuration"
                 })
-        
-        except Exception as e:
-            logger.debug(f\"Config check error for {filename}: {str(e)}\")
-    
-    return {
-        \"status\": \"success\",
-        \"target\": target,
-        \"vulnerabilities\": vulnerabilities
-    }"
 
-web_scanners\directory_scanner.py="import requests
+        except Exception as e:
+            logger.debug(f"Config check error for {filename}: {str(e)}")
+
+    return {
+        "status": "success",
+        "target": target,
+        "vulnerabilities": vulnerabilities
+    }
+FILE: web_scanners/directory_scanner.py
+import requests
 import logging
 
 logger = logging.getLogger(__name__)
 
 COMMON_PATHS = [
-    \"admin\",
-    \"admin.php\",
-    \"config.php\",
-    \".env\",
-    \"backup\",
-    \"backups\",
-    \"uploads\",
-    \"upload\",
-    \"sql\",
-    \"db\",
-    \"database\",
-    \"test\",
+    "admin",
+    "admin.php",
+    "config.php",
+    ".env",
+    "backup",
+    "backups",
+    "uploads",
+    "upload",
+    "sql",
+    "db",
+    "database",
+    "test",
 ]
 
-def run_directory_scan(target: str, wordlist: str = \"common\") -> dict:
-    \"\"\"
+def run_directory_scan(target: str, wordlist: str = "common") -> dict:
+    """
     Fast directory scanner (no dirb, no subprocess)
     Uses HEAD requests to discover common sensitive paths.
     Runtime: <1 second
-    \"\"\"
-    logger.info(f\"Fast directory scan on {target}\")
+    """
+    logger.info(f"Fast directory scan on {target}")
 
     vulnerabilities = []
     discovered = []
 
     for path in COMMON_PATHS:
-        url = f\"{target.rstrip('/')}/{path}\"
+        url = f"{target.rstrip('/')}/{path}"
 
         try:
             r = requests.head(url, timeout=1, allow_redirects=True)
 
-            # Interested if HTTP 200 / 301 / 302 / 403 etc.
             if r.status_code in [200, 301, 302, 401, 403]:
                 discovered.append(url)
 
         except Exception:
-            pass  # Ignore failures, keep speed high
+            pass
 
     if discovered:
         vulnerabilities.append({
-            \"title\": \"Sensitive Directories/Files Discovered\",
-            \"severity\": \"medium\",
-            \"description\": f\"Found {len(discovered)} paths: {', '.join(discovered[:5])}\",
-            \"location\": target,
-            \"recommendation\": \"Restrict access to sensitive directories\"
+            "title": "Sensitive Directories/Files Discovered",
+            "severity": "medium",
+            "description": f"Found {len(discovered)} paths: {', '.join(discovered[:5])}",
+            "location": target,
+            "recommendation": "Restrict access to sensitive directories"
         })
 
     return {
-        \"status\": \"success\",
-        \"target\": target,
-        \"vulnerabilities\": vulnerabilities,
-        \"raw_output\": discovered
+        "status": "success",
+        "target": target,
+        "vulnerabilities": vulnerabilities,
+        "raw_output": discovered
     }
-"
-
-web_scanners\full_web_scan.py="import logging
+FILE: web_scanners/full_web_scan.py
+import logging
 
 from nikto_scanner import run_nikto_scan
 from sqlmap_scanner import run_sqlmap_scan
@@ -818,177 +1831,169 @@ from config_checker import check_config_exposure
 
 logger = logging.getLogger(__name__)
 
-
 def run_full_web_scan(target: str) -> dict:
-    \"\"\"
+    """
     Runs ALL web scanners with a single call.
     Returns a unified structured JSON response.
-    \"\"\"
+    """
 
-    logger.info(f\"Starting full web scan on {target}\")
+    logger.info(f"Starting full web scan on {target}")
 
     scan_results = {
-        \"target\": target,
-        \"status\": \"success\",
-        \"scanners\": {},
-        \"all_vulnerabilities\": []
+        "target": target,
+        "status": "success",
+        "scanners": {},
+        "all_vulnerabilities": []
     }
 
     scanners = {
-        \"nikto\": run_nikto_scan,
-        \"sqlmap\": run_sqlmap_scan,
-        \"xss\": run_xss_test,
-        \"directory\": run_directory_scan,
-        \"headers\": check_security_headers,
-        \"source\": analyze_source_code,
-        \"config\": check_config_exposure
+        "nikto": run_nikto_scan,
+        "sqlmap": run_sqlmap_scan,
+        "xss": run_xss_test,
+        "directory": run_directory_scan,
+        "headers": check_security_headers,
+        "source": analyze_source_code,
+        "config": check_config_exposure
     }
 
     for name, scanner in scanners.items():
         try:
-            logger.info(f\"Running {name} scanner...\")
+            logger.info(f"Running {name} scanner...")
             result = scanner(target)
 
-            scan_results[\"scanners\"][name] = result
+            scan_results["scanners"][name] = result
 
-            # Collect vulnerabilities into unified list
-            vulns = result.get(\"vulnerabilities\", [])
-            scan_results[\"all_vulnerabilities\"].extend(vulns)
+            vulns = result.get("vulnerabilities", [])
+            scan_results["all_vulnerabilities"].extend(vulns)
 
         except Exception as e:
-            logger.error(f\"{name} scanner failed: {str(e)}\")
-            scan_results[\"scanners\"][name] = {
-                \"status\": \"error\",
-                \"error\": str(e),
-                \"vulnerabilities\": []
+            logger.error(f"{name} scanner failed: {str(e)}")
+            scan_results["scanners"][name] = {
+                "status": "error",
+                "error": str(e),
+                "vulnerabilities": []
             }
 
-    logger.info(f\"Completed full web scan on {target}\")
+    logger.info(f"Completed full web scan on {target}")
     return scan_results
-"
-
-web_scanners\header_checker.py="import requests
+FILE: web_scanners/header_checker.py
+import requests
 import logging
 
 logger = logging.getLogger(__name__)
 
 SECURITY_HEADERS = {
-    \"X-Frame-Options\": {\"severity\": \"medium\", \"purpose\": \"Clickjacking protection\"},
-    \"X-Content-Type-Options\": {\"severity\": \"low\", \"purpose\": \"MIME-sniffing protection\"},
-    \"Strict-Transport-Security\": {\"severity\": \"high\", \"purpose\": \"HTTPS enforcement\"},
-    \"Content-Security-Policy\": {\"severity\": \"high\", \"purpose\": \"XSS/injection protection\"},
-    \"X-XSS-Protection\": {\"severity\": \"low\", \"purpose\": \"Legacy XSS filter\"},
-    \"Referrer-Policy\": {\"severity\": \"low\", \"purpose\": \"Referrer control\"},
-    \"Permissions-Policy\": {\"severity\": \"low\", \"purpose\": \"Feature restriction\"}
+    "X-Frame-Options": {"severity": "medium", "purpose": "Clickjacking protection"},
+    "X-Content-Type-Options": {"severity": "low", "purpose": "MIME-sniffing protection"},
+    "Strict-Transport-Security": {"severity": "high", "purpose": "HTTPS enforcement"},
+    "Content-Security-Policy": {"severity": "high", "purpose": "XSS/injection protection"},
+    "X-XSS-Protection": {"severity": "low", "purpose": "Legacy XSS filter"},
+    "Referrer-Policy": {"severity": "low", "purpose": "Referrer control"},
+    "Permissions-Policy": {"severity": "low", "purpose": "Feature restriction"}
 }
 
 def check_security_headers(target: str) -> dict:
-    \"\"\"
+    """
     Analyze HTTP security headers
-    \"\"\"
+    """
     vulnerabilities = []
-    
+
     try:
         response = requests.get(target, timeout=10, allow_redirects=True)
         headers = response.headers
-        
+
         for header, info in SECURITY_HEADERS.items():
             if header not in headers:
                 vulnerabilities.append({
-                    \"title\": f\"Missing Security Header: {header}\",
-                    \"severity\": info[\"severity\"],
-                    \"description\": f\"Purpose: {info['purpose']}\",
-                    \"location\": target,
-                    \"recommendation\": f\"Add '{header}' header to HTTP responses\"
+                    "title": f"Missing Security Header: {header}",
+                    "severity": info["severity"],
+                    "description": f"Purpose: {info['purpose']}",
+                    "location": target,
+                    "recommendation": f"Add '{header}' header to HTTP responses"
                 })
-        
-        # Check for information disclosure
+
         if 'Server' in headers:
             vulnerabilities.append({
-                \"title\": \"Server Banner Disclosure\",
-                \"severity\": \"info\",
-                \"description\": f\"Server header reveals: {headers['Server']}\",
-                \"location\": target,
-                \"recommendation\": \"Remove or obfuscate Server header\"
+                "title": "Server Banner Disclosure",
+                "severity": "info",
+                "description": f"Server header reveals: {headers['Server']}",
+                "location": target,
+                "recommendation": "Remove or obfuscate Server header"
             })
-        
-        return {
-            \"status\": \"success\",
-            \"target\": target,
-            \"vulnerabilities\": vulnerabilities
-        }
-    
-    except Exception as e:
-        logger.error(f\"Header check failed: {str(e)}\")
-        return {
-            \"status\": \"error\",
-            \"target\": target,
-            \"vulnerabilities\": [],
-            \"error\": str(e)
-        }"
 
-web_scanners\nikto_scanner.py="import subprocess
+        return {
+            "status": "success",
+            "target": target,
+            "vulnerabilities": vulnerabilities
+        }
+
+    except Exception as e:
+        logger.error(f"Header check failed: {str(e)}")
+        return {
+            "status": "error",
+            "target": target,
+            "vulnerabilities": [],
+            "error": str(e)
+        }
+FILE: web_scanners/nikto_scanner.py
+import subprocess
 import logging
 import requests
 
 logger = logging.getLogger(__name__)
 
 def run_nikto_scan(target: str) -> dict:
-    \"\"\"
+    """
     Run Nikto web vulnerability scanner with custom checks
-    \"\"\"
-    logger.info(f\"Running Nikto scan on {target}\")
-    
+    """
+    logger.info(f"Running Nikto scan on {target}")
+
     vulnerabilities = []
-    
-    # First, run standard Nikto scan
+
     try:
         result = subprocess.run(
-            [\"perl\", \"/opt/nikto/program/nikto.pl\", \"-h\", target],
+            ["perl", "/opt/nikto/program/nikto.pl", "-h", target],
             capture_output=True,
             text=True,
-            timeout=8  # Reduced timeout
+            timeout=8
         )
-        
+
         output = result.stdout if result.returncode == 0 else result.stderr
         nikto_vulns = parse_nikto_output(output)
         vulnerabilities.extend(nikto_vulns)
-        
+
     except subprocess.TimeoutExpired:
-        logger.warning(\"Nikto scan timeout\")
-        output = \"Nikto scan timeout\"
+        logger.warning("Nikto scan timeout")
+        output = "Nikto scan timeout"
     except Exception as e:
-        logger.error(f\"Nikto scan failed: {str(e)}\")
+        logger.error(f"Nikto scan failed: {str(e)}")
         output = str(e)
-    
-    # Add custom checks for your vulnerable website
+
     custom_vulns = run_custom_web_checks(target)
     vulnerabilities.extend(custom_vulns)
-    
+
     return {
-        \"status\": \"success\",
-        \"target\": target,
-        \"vulnerabilities\": vulnerabilities,
-        \"raw_output\": output if 'output' in locals() else \"Custom checks completed\"
+        "status": "success",
+        "target": target,
+        "vulnerabilities": vulnerabilities,
+        "raw_output": output if 'output' in locals() else "Custom checks completed"
     }
 
 def run_custom_web_checks(target: str) -> list:
-    \"\"\"
+    """
     Custom vulnerability checks for your specific target website
-    \"\"\"
+    """
     vulnerabilities = []
-    
+
     try:
-        # Test main page accessibility
         response = requests.get(target, timeout=1)
         if response.status_code != 200:
-            logger.warning(f\"Target not accessible: {response.status_code}\")
+            logger.warning(f"Target not accessible: {response.status_code}")
             return vulnerabilities
-        
-        # Check for specific vulnerable pages
+
         vulnerable_pages = [
             '/sqli.php',
-            '/xss.php', 
+            '/xss.php',
             '/cmd.php',
             '/upload.php',
             '/comments.php',
@@ -998,105 +2003,101 @@ def run_custom_web_checks(target: str) -> list:
             '/backups/',
             '/config.php'
         ]
-        
+
         for page in vulnerable_pages:
-            page_url = f\"{target.rstrip('/')}{page}\"
+            page_url = f"{target.rstrip('/')}{page}"
             try:
                 page_response = requests.get(page_url, timeout=1)
-                
+
                 if page_response.status_code == 200:
-                    # Determine severity based on page type
                     severity = get_page_severity(page, page_response.text)
-                    
+
                     vulnerabilities.append({
-                        \"title\": f\"Vulnerable Page Detected: {page}\",
-                        \"severity\": severity,
-                        \"description\": get_page_description(page),
-                        \"location\": page_url,
-                        \"recommendation\": get_page_recommendation(page)
+                        "title": f"Vulnerable Page Detected: {page}",
+                        "severity": severity,
+                        "description": get_page_description(page),
+                        "location": page_url,
+                        "recommendation": get_page_recommendation(page)
                     })
-                    
+
             except Exception as e:
-                logger.debug(f\"Error checking {page}: {str(e)}\")
-        
-        # Check for SQL injection in sqli.php
-        sqli_test_url = f\"{target.rstrip('/')}/sqli.php?q=' OR '1'='1\"
+                logger.debug(f"Error checking {page}: {str(e)}")
+
+        sqli_test_url = f"{target.rstrip('/')}/sqli.php?q=' OR '1'='1"
         try:
             sqli_response = requests.get(sqli_test_url, timeout=1)
-            if \"Results\" in sqli_response.text and len(sqli_response.text) > 1000:
+            if "Results" in sqli_response.text and len(sqli_response.text) > 1000:
                 vulnerabilities.append({
-                    \"title\": \"SQL Injection Vulnerability Confirmed\",
-                    \"severity\": \"critical\",
-                    \"description\": \"SQL injection payload successfully executed\",
-                    \"location\": sqli_test_url,
-                    \"recommendation\": \"Use prepared statements and input validation\"
+                    "title": "SQL Injection Vulnerability Confirmed",
+                    "severity": "critical",
+                    "description": "SQL injection payload successfully executed",
+                    "location": sqli_test_url,
+                    "recommendation": "Use prepared statements and input validation"
                 })
         except Exception as e:
-            logger.debug(f\"SQL injection test failed: {str(e)}\")
-        
-        # Check for XSS in xss.php
-        xss_test_url = f\"{target.rstrip('/')}/xss.php?q=<script>alert('XSS')</script>\"
+            logger.debug(f"SQL injection test failed: {str(e)}")
+
+        xss_test_url = f"{target.rstrip('/')}/xss.php?q=<script>alert('XSS')</script>"
         try:
             xss_response = requests.get(xss_test_url, timeout=1)
-            if \"<script>alert('XSS')</script>\" in xss_response.text:
+            if "<script>alert('XSS')</script>" in xss_response.text:
                 vulnerabilities.append({
-                    \"title\": \"Reflected XSS Vulnerability Confirmed\", 
-                    \"severity\": \"high\",
-                    \"description\": \"XSS payload successfully reflected without encoding\",
-                    \"location\": xss_test_url,
-                    \"recommendation\": \"Implement proper output encoding and CSP headers\"
+                    "title": "Reflected XSS Vulnerability Confirmed",
+                    "severity": "high",
+                    "description": "XSS payload successfully reflected without encoding",
+                    "location": xss_test_url,
+                    "recommendation": "Implement proper output encoding and CSP headers"
                 })
         except Exception as e:
-            logger.debug(f\"XSS test failed: {str(e)}\")
-            
-        # Check for missing security headers
+            logger.debug(f"XSS test failed: {str(e)}")
+
         main_response = requests.get(target, timeout=1)
         headers = main_response.headers
-        
+
         missing_headers = []
         security_headers = [
             'X-Frame-Options',
-            'X-Content-Type-Options', 
+            'X-Content-Type-Options',
             'Strict-Transport-Security',
             'Content-Security-Policy'
         ]
-        
+
         for header in security_headers:
             if header not in headers:
                 missing_headers.append(header)
-        
+
         if missing_headers:
             vulnerabilities.append({
-                \"title\": \"Missing Security Headers\",
-                \"severity\": \"medium\",
-                \"description\": f\"Missing headers: {', '.join(missing_headers)}\",
-                \"location\": target,
-                \"recommendation\": \"Implement security headers to prevent common attacks\"
+                "title": "Missing Security Headers",
+                "severity": "medium",
+                "description": f"Missing headers: {', '.join(missing_headers)}",
+                "location": target,
+                "recommendation": "Implement security headers to prevent common attacks"
             })
-    
+
     except Exception as e:
-        logger.error(f\"Custom web checks failed: {str(e)}\")
-    
+        logger.error(f"Custom web checks failed: {str(e)}")
+
     return vulnerabilities
 
 def get_page_severity(page: str, content: str) -> str:
-    \"\"\"Determine severity based on page type\"\"\"
+    """Determine severity based on page type"""
     if page in ['/.env', '/config.php']:
-        return \"critical\"
+        return "critical"
     elif page in ['/sqli.php', '/cmd.php']:
-        return \"high\" 
+        return "high"
     elif page in ['/admin.php', '/admin/', '/backups/']:
-        return \"high\"
+        return "high"
     elif page in ['/xss.php', '/upload.php', '/comments.php']:
-        return \"medium\"
+        return "medium"
     else:
-        return \"low\"
+        return "low"
 
 def get_page_description(page: str) -> str:
-    \"\"\"Get description for vulnerable page\"\"\"
+    """Get description for vulnerable page"""
     descriptions = {
         '/sqli.php': 'SQL injection test page accessible',
-        '/xss.php': 'Cross-site scripting test page accessible', 
+        '/xss.php': 'Cross-site scripting test page accessible',
         '/cmd.php': 'Command injection test page accessible',
         '/upload.php': 'Insecure file upload page accessible',
         '/comments.php': 'User comment page with potential stored XSS',
@@ -1109,11 +2110,11 @@ def get_page_description(page: str) -> str:
     return descriptions.get(page, f'Potentially vulnerable page: {page}')
 
 def get_page_recommendation(page: str) -> str:
-    \"\"\"Get recommendation for vulnerable page\"\"\"
+    """Get recommendation for vulnerable page"""
     recommendations = {
         '/sqli.php': 'Remove test pages from production or implement proper input validation',
         '/xss.php': 'Remove test pages from production or implement output encoding',
-        '/cmd.php': 'Remove test pages from production or sanitize command inputs', 
+        '/cmd.php': 'Remove test pages from production or sanitize command inputs',
         '/upload.php': 'Implement file type validation and access controls',
         '/comments.php': 'Implement XSS protection and input sanitization',
         '/admin.php': 'Implement authentication and access controls',
@@ -1125,262 +2126,219 @@ def get_page_recommendation(page: str) -> str:
     return recommendations.get(page, 'Review and secure this resource')
 
 def parse_nikto_output(output: str) -> list:
-    \"\"\"
+    """
     Parse Nikto output to extract vulnerabilities
-    \"\"\"
-    print(\"RAW OUTPUT FROM NIKTO:\n\", output)
+    """
+    print("RAW OUTPUT FROM NIKTO:\n", output)
 
     vulns = []
-    
-    for line in output.split('\n'):
-        if '+ ' in line and any(keyword in line.lower() for keyword in 
-            ['vuln', 'missing', 'found', 'accessible', 'exposed', 'weak', 'error', 'directory']):
-            
-            severity = \"medium\"
-            if any(word in line.lower() for word in ['critical', 'dangerous', 'shell', 'injection']):
-                severity = \"high\"
-            elif any(word in line.lower() for word in ['info', 'banner', 'version']):
-                severity = \"low\"
-            
-            vulns.append({
-                \"title\": \"Nikto Finding\",
-                \"severity\": severity,
-                \"description\": line.strip(),
-                \"location\": \"Web Server\",
-                \"recommendation\": \"Review Nikto finding and implement appropriate fixes\"
-            })
-    
-    return vulns"
 
-web_scanners\source_analyzer.py="import requests
+    for line in output.split('\n'):
+        if '+ ' in line and any(keyword in line.lower() for keyword in
+            ['vuln', 'missing', 'found', 'accessible', 'exposed', 'weak', 'error', 'directory']):
+
+            severity = "medium"
+            if any(word in line.lower() for word in ['critical', 'dangerous', 'shell', 'injection']):
+                severity = "high"
+            elif any(word in line.lower() for word in ['info', 'banner', 'version']):
+                severity = "low"
+
+            vulns.append({
+                "title": "Nikto Finding",
+                "severity": severity,
+                "description": line.strip(),
+                "location": "Web Server",
+                "recommendation": "Review Nikto finding and implement appropriate fixes"
+            })
+
+    return vulns
+FILE: web_scanners/source_analyzer.py
+import requests
 import re
 import logging
 
 logger = logging.getLogger(__name__)
 
 def analyze_source_code(target: str) -> dict:
-    \"\"\"
+    """
     Analyze HTML source for sensitive information
-    \"\"\"
+    """
     vulnerabilities = []
-    
+
     try:
         response = requests.get(target, timeout=10)
         html = response.text
-        
-        # Check for credentials in comments
+
         comment_secrets = re.findall(r'<!--[\s\S]*?(?:password|credential|key|secret|admin)[\s\S]*?-->', html, re.IGNORECASE)
         if comment_secrets:
             vulnerabilities.append({
-                \"title\": \"Credentials Found in HTML Comments\",
-                \"severity\": \"high\",
-                \"description\": f\"Found {len(comment_secrets)} comments containing sensitive keywords\",
-                \"location\": target,
-                \"recommendation\": \"Remove all sensitive information from HTML comments\"
+                "title": "Credentials Found in HTML Comments",
+                "severity": "high",
+                "description": f"Found {len(comment_secrets)} comments containing sensitive keywords",
+                "location": target,
+                "recommendation": "Remove all sensitive information from HTML comments"
             })
-        
-        # Check for hardcoded API keys
-        api_keys = re.findall(r'(?:api[_-]?key|apikey|access[_-]?key)[\s]*[=:][\s]*[\"\']([^\"\']+)[\"\']', html, re.IGNORECASE)
+
+        api_keys = re.findall(r'(?:api[_-]?key|apikey|access[_-]?key)[\s]*[=:][\s]*["\']([^"\']+)["\']', html, re.IGNORECASE)
         if api_keys:
             vulnerabilities.append({
-                \"title\": \"API Keys in Source Code\",
-                \"severity\": \"critical\",
-                \"description\": f\"Found {len(api_keys)} potential API keys in HTML\",
-                \"location\": target,
-                \"recommendation\": \"Never expose API keys in client-side code\"
+                "title": "API Keys in Source Code",
+                "severity": "critical",
+                "description": f"Found {len(api_keys)} potential API keys in HTML",
+                "location": target,
+                "recommendation": "Never expose API keys in client-side code"
             })
-        
-        # Check for TODO comments
+
         todos = re.findall(r'<!--[\s\S]*?TODO[\s\S]*?-->', html, re.IGNORECASE)
         if todos:
             vulnerabilities.append({
-                \"title\": \"Development Comments (TODO) Found\",
-                \"severity\": \"info\",
-                \"description\": f\"Found {len(todos)} TODO comments\",
-                \"location\": target,
-                \"recommendation\": \"Remove development comments from production\"
+                "title": "Development Comments (TODO) Found",
+                "severity": "info",
+                "description": f"Found {len(todos)} TODO comments",
+                "location": target,
+                "recommendation": "Remove development comments from production"
             })
-        
-        return {
-            \"status\": \"success\",
-            \"target\": target,
-            \"vulnerabilities\": vulnerabilities
-        }
-    
-    except Exception as e:
-        logger.error(f\"Source analysis failed: {str(e)}\")
-        return {
-            \"status\": \"error\",
-            \"target\": target,
-            \"vulnerabilities\": [],
-            \"error\": str(e)
-        }"
 
-web_scanners\sqlmap_scanner.py="import subprocess
+        return {
+            "status": "success",
+            "target": target,
+            "vulnerabilities": vulnerabilities
+        }
+
+    except Exception as e:
+        logger.error(f"Source analysis failed: {str(e)}")
+        return {
+            "status": "error",
+            "target": target,
+            "vulnerabilities": [],
+            "error": str(e)
+        }
+FILE: web_scanners/sqlmap_scanner.py
+import subprocess
 import logging
 
 logger = logging.getLogger(__name__)
 
 def run_sqlmap_scan(target: str, test_urls: list = None) -> dict:
-    \"\"\"
+    """
     Run SQLmap injection testing
-    \"\"\"
+    """
     if test_urls is None:
         test_urls = ['/sqli.php?q=test', '/login.php', '/search.php']
-    
+
     vulnerabilities = []
-    
+
     for path in test_urls:
-        full_url = f\"{target.rstrip('/')}{path}\"
-        logger.info(f\"Testing SQL injection on {full_url}\")
-        
+        full_url = f"{target.rstrip('/')}{path}"
+        logger.info(f"Testing SQL injection on {full_url}")
+
         try:
             result = subprocess.run(
-                [\"sqlmap\", \"-u\", full_url, \"--batch\", \"--level=1\", \"--risk=1\", 
-                 \"--technique=BEUST\", \"--timeout=30\", \"--retries=1\"],
+                ["sqlmap", "-u", full_url, "--batch", "--level=1", "--risk=1",
+                 "--technique=BEUST", "--timeout=30", "--retries=1"],
                 capture_output=True,
                 text=True,
                 timeout=60
             )
-            
+
             output = result.stdout + result.stderr
-            
-            if any(keyword in output.lower() for keyword in 
+
+            if any(keyword in output.lower() for keyword in
                 ['vulnerable', 'injectable', 'parameter']):
                 vulnerabilities.append({
-                    \"title\": f\"SQL Injection Found: {path}\",
-                    \"severity\": \"high\",
-                    \"description\": f\"SQL injection vulnerability detected in {path}\",
-                    \"location\": full_url,
-                    \"recommendation\": \"Use prepared statements and parameterized queries\"
+                    "title": f"SQL Injection Found: {path}",
+                    "severity": "high",
+                    "description": f"SQL injection vulnerability detected in {path}",
+                    "location": full_url,
+                    "recommendation": "Use prepared statements and parameterized queries"
                 })
-        
-        except subprocess.TimeoutExpired:
-            logger.warning(f\"SQLmap timeout on {full_url}\")
-        except Exception as e:
-            logger.error(f\"SQLmap error: {str(e)}\")
-    
-    return {
-        \"status\": \"success\",
-        \"target\": target,
-        \"vulnerabilities\": vulnerabilities
-    }"
 
-web_scanners\xss_tester.py="import requests
+        except subprocess.TimeoutExpired:
+            logger.warning(f"SQLmap timeout on {full_url}")
+        except Exception as e:
+            logger.error(f"SQLmap error: {str(e)}")
+
+    return {
+        "status": "success",
+        "target": target,
+        "vulnerabilities": vulnerabilities
+    }
+FILE: web_scanners/xss_tester.py
+import requests
 import logging
 from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
 XSS_PAYLOADS = [
-    \"<script>alert('XSS')</script>\",
-    \"<img src=x onerror=alert('XSS')>\",
-    \"<svg onload=alert('XSS')>\",
-    \"javascript:alert('XSS')\"
+    "<script>alert('XSS')</script>",
+    "<img src=x onerror=alert('XSS')>",
+    "<svg onload=alert('XSS')>",
+    "javascript:alert('XSS')"
 ]
 
 def run_xss_test(target: str, test_forms: bool = True) -> dict:
-    \"\"\"
+    """
     Test for XSS vulnerabilities
-    \"\"\"
+    """
     vulnerabilities = []
-    
-    # Test common XSS endpoints
+
     xss_urls = [
         '/xss.php?q=',
         '/search.php?q=',
         '/comments.php'
     ]
-    
+
     for url_path in xss_urls:
-        full_url = f\"{target.rstrip('/')}{url_path}\"
-        
-        for payload in XSS_PAYLOADS[:2]:  # Test first 2 payloads
+        full_url = f"{target.rstrip('/')}{url_path}"
+
+        for payload in XSS_PAYLOADS[:2]:
             try:
                 response = requests.get(
-                    f\"{full_url}{payload}\",
+                    f"{full_url}{payload}",
                     timeout=10,
                     allow_redirects=True
                 )
-                
+
                 if payload in response.text:
                     vulnerabilities.append({
-                        \"title\": f\"Reflected XSS: {url_path}\",
-                        \"severity\": \"high\",
-                        \"description\": f\"Unescaped user input reflected in response\",
-                        \"location\": full_url,
-                        \"recommendation\": \"Sanitize and escape all user inputs before output\"
+                        "title": f"Reflected XSS: {url_path}",
+                        "severity": "high",
+                        "description": f"Unescaped user input reflected in response",
+                        "location": full_url,
+                        "recommendation": "Sanitize and escape all user inputs before output"
                     })
-                    break  # Found XSS, move to next URL
-            
+                    break
+
             except Exception as e:
-                logger.debug(f\"XSS test error on {full_url}: {str(e)}\")
-    
-    # Check for forms (stored XSS potential)
+                logger.debug(f"XSS test error on {full_url}: {str(e)}")
+
     if test_forms:
         try:
-            response = requests.get(f\"{target.rstrip('/')}/comments.php\", timeout=10)
+            response = requests.get(f"{target.rstrip('/')}/comments.php", timeout=10)
             soup = BeautifulSoup(response.text, 'html.parser')
-            
+
             if soup.find_all('form'):
                 vulnerabilities.append({
-                    \"title\": \"Potential Stored XSS in Forms\",
-                    \"severity\": \"medium\",
-                    \"description\": \"Forms found that may not sanitize input\",
-                    \"location\": f\"{target}/comments.php\",
-                    \"recommendation\": \"Implement input validation and output encoding\"
+                    "title": "Potential Stored XSS in Forms",
+                    "severity": "medium",
+                    "description": "Forms found that may not sanitize input",
+                    "location": f"{target}/comments.php",
+                    "recommendation": "Implement input validation and output encoding"
                 })
         except Exception as e:
-            logger.debug(f\"Form check error: {str(e)}\")
-    
+            logger.debug(f"Form check error: {str(e)}")
+
     return {
-        \"status\": \"success\",
-        \"target\": target,
-        \"vulnerabilities\": vulnerabilities
-    }"
+        "status": "success",
+        "target": target,
+        "vulnerabilities": vulnerabilities
+    }
+SUMMARY
+Total files: 25
+Original size: 83,094 chars
+Processed size: 77,043 chars
+Reduction: 7.3%
 
-web_scanners\__init__.py="\"\"\"
-BlackFlag Security Scanner Modules
-\"\"\"
-
-__all__ = [
-    'nikto_scanner',
-    'sqlmap_scanner', 
-    'xss_tester',
-    'directory_scanner',
-    'header_checker',
-    'source_analyzer',
-    'config_checker'
-]"
-
-
-=== Directory Tree ===
-
-backend
-    .dockerignore
-    app.py
-    Dockerfile
-    main.py
-    requirements.txt
-    go_middleware
-        go.mod
-        main.go
-    pinger
-    scanners
-        base.py
-        code_service.py
-        factory.py
-        system_service.py
-        web_service.py
-    system_scanners
-        scanner.py
-    web_scanners
-        config_checker.py
-        directory_scanner.py
-        full_web_scan.py
-        header_checker.py
-        nikto_scanner.py
-        source_analyzer.py
-        sqlmap_scanner.py
-        xss_tester.py
-        __init__.py
+File types:
+ .py: 25
