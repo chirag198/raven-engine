@@ -97,36 +97,36 @@ services:
   # ========================================
   # CODEQL SCANNER SERVICE
   # ========================================
-  code-scan:
-    build: 
-      context: ./code-scan
-      dockerfile: Dockerfile
-    container_name: code-scan
-    networks:
-      - blackflag
-      - default
-    ports:
-      - "9000:80"
-    restart: unless-stopped
-    volumes:
-      - codeql-workspace:/tmp/codeql-workspace
-      - codeql-cache:/opt/codeql/cache
-    environment:
-      - FLASK_ENV=production
-      - CODEQL_HOME=/opt/codeql
-      - PYTHONPATH=/app/backend
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost/api/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
-    # Security and resource limits
-    security_opt:
-      - no-new-privileges:true
-    mem_limit: 4g
-    memswap_limit: 4g
-    cpu_shares: 1024
+  # code-scan:
+  #   build: 
+  #     context: ./code-scan
+  #     dockerfile: Dockerfile
+  #   container_name: code-scan
+  #   networks:
+  #     - blackflag
+  #     - default
+  #   ports:
+  #     - "9000:80"
+  #   restart: unless-stopped
+  #   volumes:
+  #     - codeql-workspace:/tmp/codeql-workspace
+  #     - codeql-cache:/opt/codeql/cache
+  #   environment:
+  #     - FLASK_ENV=production
+  #     - CODEQL_HOME=/opt/codeql
+  #     - PYTHONPATH=/app/backend
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost/api/health"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 60s
+  #   # Security and resource limits
+  #   security_opt:
+  #     - no-new-privileges:true
+  #   mem_limit: 4g
+  #   memswap_limit: 4g
+  #   cpu_shares: 1024
 
 # ========================================
 # VOLUMES FOR PERSISTENT DATA

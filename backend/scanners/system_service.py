@@ -2,6 +2,7 @@ from typing import Any
 from scanners.base import BaseScanner
 from system_scanners.scanner import run_nmap_scan
 import logging
+from pinger.nmap_result_transformer import transform_nmap_xml
 
 
 logger = logging.getLogger(__name__)
@@ -29,18 +30,25 @@ class SystemScannerService(BaseScanner):
     def scan(self, target: str, scan_type: str = "quick") -> Any:
         logger.info(f"SystemScannerService: scanning {target} (type={scan_type})")
 
-
         try:
-            raw = run_nmap_scan(target, scan_type)
+            raw_xml = run_nmap_scan(target, scan_type)
+
+            # STEP 6 HAPPENS HERE
+            formatted_results = transform_nmap_xml(
+                xml_output=raw_xml,
+                target=target
+            )
+
             return {
-            "status": "success",
-            "target": target,
-            "results": raw
+                "status": "success",
+                "target": target,
+                "results": formatted_results
             }
+
         except Exception as e:
             logger.exception("System scan error")
             return {
-            "status": "error",
-            "target": target,
-            "results": str(e)
+                "status": "error",
+                "target": target,
+                "results": str(e)
             }
