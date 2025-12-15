@@ -19,6 +19,13 @@ DEFAULT_REDIS_PASSWORD = "Xk2rIW96T8ag95bsyV4q8HsnvWg4tZXL"
 DEFAULT_USE_SSL = False
 BOOLEAN_TRUE = {"1", "true", "yes", "on"}
 
+# Queue names
+QUEUE_QUEUED = "requests:queued:"
+QUEUE_PROCESSING = "requests:processing:"
+QUEUE_COMPLETED = "requests:completed:"
+QUEUE_FAILED = "requests:failed:"
+METRICS_KEY = "requests:metrics:"
+
 
 def _as_bool(value: Optional[str], default: bool = False) -> bool:
     if value is None:
@@ -108,108 +115,109 @@ class RedisCleanup:
             self.client = None
             return False
 
-    def get_all_scanner_keys(self) -> Dict[str, List[str]]:
-        if not self.client:
-            return {}
-        patterns = {
-            "pending_requests": "request:pending:*",
-            "processing_requests": "request:processing:*",
-            "completed_requests": "request:completed:*",
-            "recent_completions": "completions:recent",
-            "user_sessions": "session:*",
-            "system_metrics": "metrics:*",
-            "cache_data": "cache:*",
-        }
-        return {category: self.client.keys(pattern) for category, pattern in patterns.items()}
-
     def show_current_data_summary(self):
         if not self.client:
             print("❌ Not connected to Redis")
             return
+        
         print("\n" + "=" * 80)
         print("📊 CURRENT REDIS DATA SUMMARY")
         print("=" * 80)
-        all_keys = self.get_all_scanner_keys()
+        
+        queues = [
+            ("Queued Requests", QUEUE_QUEUED),
+            ("Processing Requests", QUEUE_PROCESSING),
+            ("Completed Requests", QUEUE_COMPLETED),
+            ("Failed Requests", QUEUE_FAILED),
+        ]
+        
         total = 0
-        for category, keys in all_keys.items():
-            count = len(keys)
+        for name, queue in queues:
+            count = self.client.llen(queue)
             total += count
             icon = "📋" if count else "📪"
-            print(f"{icon} {category.replace('_', ' ').title()}: {count} keys")
-            if keys and count <= 3:
-                for key in keys:
-                    print(f"   └── {key}")
-            elif keys:
-                for key in keys[:2]:
-                    print(f"   ├── {key}")
-                print(f"   └── ... and {count - 2} more")
-        print(f"\n📊 Total Scanner Keys: {total}")
+            print(f"{icon} {name}: {count} items")
+        
+        # Metrics
+        if self.client.exists(METRICS_KEY):
+            print(f"📈 Metrics: present")
+        else:
+            print(f"📈 Metrics: empty")
+        
+        print(f"\n📊 Total items in queues: {total}")
+        
         try:
             info = self.client.info()
             print(f"💾 Memory Usage: {info.get('used_memory_human', 'N/A')}")
-            print(f"🔑 Total Redis Keys: {info.get('db0', {}).get('keys', 0)}")
         except Exception:
             pass
 
-    def clean_by_category(self, categories: Optional[List[str]] = None):
+    def clean_queue(self, queue_name: str) -> int:
         if not self.client:
-            print("❌ Not connected to Redis")
             return 0
-        all_keys = self.get_all_scanner_keys()
-        if categories is None:
-            categories = list(all_keys.keys())
-        total_deleted = 0
-        print("\n🧹 CLEANING REDIS DATA")
-        print("=" * 50)
-        for category in categories:
-            if category not in all_keys:
-                print(f"⚠️ Category '{category}' not found")
-                continue
-            keys = all_keys[category]
-            if not keys:
-                print(f"📪 {category}: No keys to delete")
-                continue
-            deleted = 0
-            for key in keys:
-                try:
-                    if self.client.delete(key):
-                        deleted += 1
-                except Exception as exc:
-                    print(f"❌ Failed to delete {key}: {exc}")
-            total_deleted += deleted
-            icon = "✅" if deleted else "📪"
-            print(f"{icon} {category}: Deleted {deleted}/{len(keys)} keys")
-        print(f"\n✅ Total keys deleted: {total_deleted}")
-        return total_deleted
+        count = self.client.llen(queue_name)
+        if count > 0:
+            self.client.delete(queue_name)
+            print(f"  ✓ Cleared {count} items from '{queue_name}'")
+        else:
+            print(f"  📪 '{queue_name}' is already empty")
+        return count
 
     def clean_all(self):
         if not self.client:
             print("❌ Not connected to Redis. Aborting cleanup.")
             return False
+        
         self.show_current_data_summary()
+        
         print("\n⚠️  WARNING: This will delete ALL scanner data from Redis!")
         if input("Are you sure you want to continue? (yes/no): ").lower() != "yes":
             print("❌ Cleanup cancelled")
             return False
-        deleted = self.clean_by_category()
-        if deleted:
-            print("\n🎉 Cleanup complete!")
-            self.show_current_data_summary()
-        else:
-            print("📪 No data deleted.")
+        
+        print("\n🧹 CLEANING REDIS DATA")
+        print("=" * 50)
+        
+        total_deleted = 0
+        for queue in [QUEUE_QUEUED, QUEUE_PROCESSING, QUEUE_COMPLETED, QUEUE_FAILED]:
+            total_deleted += self.clean_queue(queue)
+        
+        # Clean metrics
+        if self.client.exists(METRICS_KEY):
+            self.client.delete(METRICS_KEY)
+            print(f"  ✓ Cleared metrics")
+        
+        print(f"\n✅ Cleanup complete! Deleted {total_deleted} items.")
+        self.show_current_data_summary()
         return True
 
-    def clean_specific(self, category: str):
+    def clean_specific(self, queue_type: str):
         if not self.client:
             print("❌ Not connected to Redis. Aborting cleanup.")
             return False
-        self.show_current_data_summary()
-        print(f"\n⚠️  WARNING: This will delete all '{category}' data!")
-        if input(f"Delete all {category}? (yes/no): ").lower() != "yes":
+        
+        queue_map = {
+            "queued": QUEUE_QUEUED,
+            "processing": QUEUE_PROCESSING,
+            "completed": QUEUE_COMPLETED,
+            "failed": QUEUE_FAILED,
+        }
+        
+        if queue_type not in queue_map:
+            print(f"❌ Invalid queue type: {queue_type}")
+            print(f"Available: {', '.join(queue_map.keys())}")
+            return False
+        
+        queue_name = queue_map[queue_type]
+        count = self.client.llen(queue_name)
+        
+        print(f"\n⚠️  WARNING: This will delete {count} items from '{queue_name}'!")
+        if input(f"Delete all {queue_type} requests? (yes/no): ").lower() != "yes":
             print("❌ Cleanup cancelled")
             return False
-        deleted = self.clean_by_category([category])
-        print(f"✅ Deleted {deleted} keys in category '{category}'")
+        
+        deleted = self.clean_queue(queue_name)
+        print(f"✅ Deleted {deleted} items")
         return True
 
 
@@ -220,28 +228,23 @@ def main():
     if not cleaner.client:
         print("❌ Cannot connect to Redis. Exiting.")
         sys.exit(1)
+    
     if len(sys.argv) > 1:
-        category = sys.argv[1]
-        allowed = [
-            "pending_requests",
-            "processing_requests",
-            "completed_requests",
-            "recent_completions",
-            "user_sessions",
-            "system_metrics",
-            "cache_data",
-        ]
-        if category == "list":
-            print("\nAvailable categories:")
+        queue_type = sys.argv[1].lower()
+        allowed = ["queued", "processing", "completed", "failed"]
+        
+        if queue_type == "list":
+            print("\nAvailable queue types:")
             for item in allowed:
                 print(f"  - {item}")
             return
-        if category in allowed:
-            cleaner.clean_specific(category)
+        
+        if queue_type in allowed:
+            cleaner.clean_specific(queue_type)
         else:
-            print(f"❌ Invalid category: {category}")
-            print(f"Available categories: {', '.join(allowed)}")
-            print("Use 'list' to see all categories.")
+            print(f"❌ Invalid queue type: {queue_type}")
+            print(f"Available: {', '.join(allowed)}")
+            print("Use 'list' to see all queue types.")
     else:
         cleaner.clean_all()
 

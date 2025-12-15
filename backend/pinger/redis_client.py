@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""
+Redis Client for Pinger Service
+Handles all Redis operations for request processing using LIST-based queues
+"""
+
 import json
 import logging
 import os
@@ -26,6 +31,24 @@ def _as_bool(value: Optional[str], default: bool = False) -> bool:
 
 
 class RedisClient:
+    """
+    Redis client using LIST-based queues for request management.
+    
+    Queue Structure:
+    - requests:queued      - LIST of requests waiting to be processed
+    - requests:processing  - LIST of requests currently being scanned
+    - requests:completed   - LIST of completed requests with results
+    - requests:failed      - LIST of failed requests with error info
+    - requests:metrics     - HASH containing scan metrics
+    """
+    
+    # Queue names (folder:subfolder pattern for Redis Insight)
+    QUEUE_QUEUED = "requests:queued:"
+    QUEUE_PROCESSING = "requests:processing:"
+    QUEUE_COMPLETED = "requests:completed:"
+    QUEUE_FAILED = "requests:failed:"
+    METRICS_KEY = "requests:metrics:"
+    
     def __init__(
         self,
         host: Optional[str] = None,
@@ -35,6 +58,7 @@ class RedisClient:
         password: Optional[str] = None,
         use_ssl: Optional[bool] = None,
     ):
+        # Use environment variables, then defaults
         self.host = host or os.getenv("REDIS_HOST", DEFAULT_REDIS_HOST)
         self.port = int(port if port is not None else os.getenv("REDIS_PORT", DEFAULT_REDIS_PORT))
         self.db = int(db if db is not None else os.getenv("REDIS_DB", 0))
@@ -42,6 +66,7 @@ class RedisClient:
         self.password = password if password is not None else os.getenv("REDIS_PASSWORD", DEFAULT_REDIS_PASSWORD)
         self.use_ssl = use_ssl if use_ssl is not None else _as_bool(os.getenv("REDIS_USE_SSL"), DEFAULT_USE_SSL)
         self.ssl_cert_reqs = os.getenv("REDIS_SSL_CERT_REQS", "none")
+
         self.client: Optional[redis.Redis] = None
         self.TTL_48_HOURS = 48 * 60 * 60
         self.connect()
@@ -55,8 +80,8 @@ class RedisClient:
                 "wrong version number",
                 "ssl: unknown protocol",
                 "ssl routines",
-                "tls",
                 "handshake failure",
+                "tls",
             )
         )
 
@@ -90,10 +115,10 @@ class RedisClient:
     def connect(self) -> bool:
         attempt_use_ssl = self.use_ssl
         allow_fallback = attempt_use_ssl
+
         for attempt in range(5):
             try:
-                kwargs = self._connection_kwargs(attempt_use_ssl)
-                self.client = redis.Redis(**kwargs)
+                self.client = redis.Redis(**self._connection_kwargs(attempt_use_ssl))
                 self.client.ping()
                 self.use_ssl = attempt_use_ssl
                 logger.info(
@@ -103,6 +128,10 @@ class RedisClient:
                     self.db,
                     self.use_ssl,
                 )
+                
+                # Debug: List all keys to verify connection
+                self._debug_list_keys()
+                
                 return True
             except Exception as exc:
                 if attempt_use_ssl and allow_fallback and self._looks_like_tls_error(exc):
@@ -110,11 +139,9 @@ class RedisClient:
                     attempt_use_ssl = False
                     allow_fallback = False
                     continue
-                logger.warning(
-                    "Redis connection attempt %s/5 failed: %s",
-                    attempt + 1,
-                    exc,
-                )
+
+                logger.warning("Redis connection attempt %s/5 failed: %s", attempt + 1, exc)
+
         logger.error(
             "❌ Failed to connect to Redis after 5 attempts (host=%s, port=%s, ssl=%s)",
             self.host,
@@ -123,6 +150,29 @@ class RedisClient:
         )
         self.client = None
         return False
+
+    def _debug_list_keys(self) -> None:
+        """Debug method to list all keys in Redis"""
+        if not self.client:
+            return
+        try:
+            # Get all keys matching requests:*
+            keys = self.client.keys("requests:*")
+            logger.info("🔍 DEBUG: Found %d keys matching 'requests:*': %s", len(keys), keys)
+            
+            # Check each queue
+            for queue in [self.QUEUE_QUEUED, self.QUEUE_PROCESSING, self.QUEUE_COMPLETED, self.QUEUE_FAILED]:
+                queue_type = self.client.type(queue)
+                if queue_type == "list":
+                    length = self.client.llen(queue)
+                    logger.info("🔍 DEBUG: Queue '%s' (type=%s) has %d items", queue, queue_type, length)
+                elif queue_type == "none":
+                    logger.info("🔍 DEBUG: Queue '%s' does not exist", queue)
+                else:
+                    logger.info("🔍 DEBUG: Key '%s' has unexpected type: %s", queue, queue_type)
+                    
+        except Exception as exc:
+            logger.error("🔍 DEBUG: Failed to list keys: %s", exc)
 
     def is_connected(self) -> bool:
         if not self.client:
@@ -133,144 +183,408 @@ class RedisClient:
         except Exception:
             return False
 
-    def get_pending_requests(self) -> List[Dict[str, Any]]:
+    # ==================== QUEUE OPERATIONS ====================
+
+    def get_queue_length(self, queue_name: str) -> int:
+        """Get the length of a queue"""
+        if not self.client:
+            logger.error("Redis client not connected")
+            return 0
+        try:
+            length = self.client.llen(queue_name)
+            logger.debug("Queue '%s' length: %d", queue_name, length)
+            return length
+        except Exception as exc:
+            logger.error("Failed to get queue length for %s: %s", queue_name, exc)
+            return 0
+
+    def get_queued_requests(self) -> List[Dict[str, Any]]:
+        """Get all requests from the queued queue (non-destructive peek)"""
         if not self.client:
             return []
         try:
-            result: List[Dict[str, Any]] = []
-            for key in self.client.keys("request:pending:*"):
+            items = self.client.lrange(self.QUEUE_QUEUED, 0, -1)
+            logger.info("📋 Found %d items in %s", len(items), self.QUEUE_QUEUED)
+            results = []
+            for item in items:
                 try:
-                    payload = json.loads(self.client.get(key))
-                    payload["redis_key"] = key
-                    result.append(payload)
-                except Exception as exc:
-                    logger.error("Failed to parse pending request %s: %s", key, exc)
-            return result
+                    payload = json.loads(item)
+                    results.append(payload)
+                except json.JSONDecodeError as exc:
+                    logger.error("Failed to parse queued request: %s", exc)
+            return results
         except Exception as exc:
-            logger.error("Failed to list pending requests: %s", exc)
+            logger.error("Failed to get queued requests: %s", exc)
             return []
 
-    def mark_request_processing(self, request: Dict[str, Any]) -> bool:
+    def pop_queued_request(self) -> Optional[Dict[str, Any]]:
+        """Pop a single request from the queued queue (FIFO - from right)"""
+        if not self.client:
+            logger.error("Redis client not connected, cannot pop request")
+            return None
+        try:
+            # First check how many items are in the queue
+            queue_length = self.client.llen(self.QUEUE_QUEUED)
+            logger.info("📥 Checking queue '%s' - current length: %d", self.QUEUE_QUEUED, queue_length)
+            
+            if queue_length == 0:
+                return None
+            
+            # Use RPOP to get from the end (FIFO order if pushed with LPUSH)
+            raw = self.client.rpop(self.QUEUE_QUEUED)
+            
+            if raw is None:
+                logger.debug("RPOP returned None")
+                return None
+            
+            logger.info("📥 Popped raw data: %s...", raw[:100] if len(raw) > 100 else raw)
+            
+            request = json.loads(raw)
+            
+            # Ensure request has an ID
+            if "id" not in request:
+                request["id"] = str(uuid.uuid4())
+            
+            # Normalize field names (handle both snake_case and camelCase)
+            request = self._normalize_request(request)
+            
+            # Set status to processing
+            request["status"] = "processing"
+            request["processing_started"] = datetime.utcnow().isoformat()
+            
+            logger.info("✅ Successfully popped request ID: %s, target: %s", 
+                       request.get("id"), request.get("target"))
+            
+            return request
+            
+        except json.JSONDecodeError as exc:
+            logger.error("Failed to parse queued request JSON: %s", exc)
+            return None
+        except Exception as exc:
+            logger.error("Failed to pop queued request: %s", exc)
+            return None
+
+    def _normalize_request(self, request: Dict[str, Any]) -> Dict[str, Any]:
+        """Normalize request field names to handle both snake_case and camelCase"""
+        normalized = dict(request)
+        
+        # Map snake_case to camelCase (prefer camelCase internally)
+        field_mapping = {
+            "scan_type": "scanType",
+            "user_id": "userId", 
+            "project_id": "projectId",
+            "auth_token": "authToken",
+            "sql_path": "sqlPath",
+            "custom_files": "customFiles",
+        }
+        
+        for snake, camel in field_mapping.items():
+            if snake in normalized and camel not in normalized:
+                normalized[camel] = normalized[snake]
+            # Keep both versions for compatibility
+            if camel in normalized and snake not in normalized:
+                normalized[snake] = normalized[camel]
+        
+        return normalized
+
+    def push_to_processing(self, request: Dict[str, Any]) -> bool:
+        """Push a request to the processing queue"""
         if not self.client:
             return False
         try:
-            old_key = request.get("redis_key")
-            if not old_key:
-                return False
-            request_id = request.get("id", str(uuid.uuid4()))
-            new_key = f"request:processing:{request_id}"
-            request["processing_started"] = datetime.utcnow().isoformat()
             request["status"] = "processing"
-            self.client.setex(new_key, self.TTL_48_HOURS, json.dumps(request))
-            self.client.delete(old_key)
-            logger.info("🔄 Marked request %s as processing", request_id)
+            if "processing_started" not in request:
+                request["processing_started"] = datetime.utcnow().isoformat()
+            
+            self.client.lpush(self.QUEUE_PROCESSING, json.dumps(request))
+            logger.info("🔄 Pushed request %s to processing queue", request.get("id", "unknown"))
             return True
         except Exception as exc:
-            logger.error("Failed to mark request as processing: %s", exc)
+            logger.error("Failed to push to processing queue: %s", exc)
             return False
 
-    def store_completed_request(self, request: Dict[str, Any], results: Dict[str, Any]) -> bool:
+    def remove_from_processing(self, request_id: str) -> bool:
+        """Remove a specific request from the processing queue"""
+        if not self.client:
+            return False
+        try:
+            items = self.client.lrange(self.QUEUE_PROCESSING, 0, -1)
+            for item in items:
+                try:
+                    payload = json.loads(item)
+                    if payload.get("id") == request_id:
+                        self.client.lrem(self.QUEUE_PROCESSING, 1, item)
+                        return True
+                except json.JSONDecodeError:
+                    continue
+            return False
+        except Exception as exc:
+            logger.error("Failed to remove from processing queue: %s", exc)
+            return False
+
+    def push_to_completed(self, request: Dict[str, Any], results: Dict[str, Any]) -> bool:
+        """Push a completed request with results to the completed queue"""
         if not self.client:
             return False
         try:
             request_id = request.get("id", str(uuid.uuid4()))
-            completed = {
+            
+            processing_time = self._calculate_processing_time(request)
+            
+            completed_request = {
                 **request,
-                "scan_results": results,
                 "status": "completed",
                 "completed_at": datetime.utcnow().isoformat(),
-                "processing_time_seconds": self._calculate_processing_time(request),
+                "processing_time_seconds": processing_time,
+                "scan_results": results,
             }
-            completed_key = f"request:completed:{request_id}"
-            self.client.setex(completed_key, self.TTL_48_HOURS, json.dumps(completed))
-            self.client.delete(f"request:processing:{request_id}")
-            self._add_to_recent_completions(completed)
-            logger.info("✅ Stored completed request %s", request_id)
+            
+            self.remove_from_processing(request_id)
+            
+            self.client.lpush(self.QUEUE_COMPLETED, json.dumps(completed_request))
+            
+            self._update_metrics(completed_request, "completed")
+            
+            logger.info("✅ Pushed request %s to completed queue", request_id)
             return True
         except Exception as exc:
-            logger.error("Failed to store completed request: %s", exc)
+            logger.error("Failed to push to completed queue: %s", exc)
+            return False
+
+    def push_to_failed(self, request: Dict[str, Any], error: str, error_type: str = "unknown") -> bool:
+        """Push a failed request to the failed queue"""
+        if not self.client:
+            return False
+        try:
+            request_id = request.get("id", str(uuid.uuid4()))
+            
+            processing_time = self._calculate_processing_time(request)
+            
+            failed_request = {
+                **request,
+                "status": "failed",
+                "failed_at": datetime.utcnow().isoformat(),
+                "processing_time_seconds": processing_time,
+                "error": error,
+                "error_type": error_type,
+            }
+            
+            self.remove_from_processing(request_id)
+            
+            self.client.lpush(self.QUEUE_FAILED, json.dumps(failed_request))
+            
+            self._update_metrics(failed_request, "failed")
+            
+            logger.warning("❌ Pushed request %s to failed queue: %s", request_id, error)
+            return True
+        except Exception as exc:
+            logger.error("Failed to push to failed queue: %s", exc)
             return False
 
     def _calculate_processing_time(self, request: Dict[str, Any]) -> float:
+        """Calculate processing time in seconds"""
         try:
-            start = request.get("processing_started")
-            if start:
-                started = datetime.fromisoformat(start.replace("Z", "+00:00"))
-                return (datetime.utcnow() - started).total_seconds()
+            started = request.get("processing_started")
+            if started:
+                start_dt = datetime.fromisoformat(started.replace("Z", "+00:00"))
+                return (datetime.utcnow() - start_dt.replace(tzinfo=None)).total_seconds()
         except Exception:
             pass
         return 0.0
 
-    def _add_to_recent_completions(self, completed_request: Dict[str, Any]) -> None:
+    # ==================== METRICS OPERATIONS ====================
+
+    def _update_metrics(self, request: Dict[str, Any], status: str) -> None:
+        """Update scan metrics in requests:metrics"""
         if not self.client:
             return
         try:
-            summary = {
-                "id": completed_request["id"],
-                "scan_type": completed_request.get("scanType"),
-                "target": completed_request.get("target"),
-                "completed_at": completed_request.get("completed_at"),
-                "vulnerability_count": len(
-                    completed_request.get("scan_results", {}).get("vulnerabilities", [])
-                ),
-            }
-            self.client.lpush("completions:recent", json.dumps(summary))
-            self.client.ltrim("completions:recent", 0, 49)
-            self.client.expire("completions:recent", self.TTL_48_HOURS)
+            today = datetime.utcnow().strftime("%Y-%m-%d")
+            scan_type = request.get("scanType", request.get("scan_type", "unknown"))
+            
+            self.client.hincrby(self.METRICS_KEY, f"total_scans:{today}", 1)
+            self.client.hincrby(self.METRICS_KEY, f"scans_by_type:{scan_type}:{today}", 1)
+            
+            if status == "completed":
+                self.client.hincrby(self.METRICS_KEY, f"successful_scans:{today}", 1)
+                
+                vulns = request.get("scan_results", {}).get("vulnerabilities", [])
+                if vulns:
+                    self.client.hincrby(self.METRICS_KEY, f"total_vulnerabilities:{today}", len(vulns))
+                    
+                    for vuln in vulns:
+                        severity = vuln.get("severity", "unknown").lower()
+                        self.client.hincrby(self.METRICS_KEY, f"vulns_{severity}:{today}", 1)
+                
+                processing_time = request.get("processing_time_seconds", 0)
+                self.client.hincrbyfloat(self.METRICS_KEY, f"total_processing_time:{today}", processing_time)
+                
+            elif status == "failed":
+                self.client.hincrby(self.METRICS_KEY, f"failed_scans:{today}", 1)
+                error_type = request.get("error_type", "unknown")
+                self.client.hincrby(self.METRICS_KEY, f"failures_by_type:{error_type}:{today}", 1)
+            
+            self.client.hset(self.METRICS_KEY, "last_activity", datetime.utcnow().isoformat())
+            self.client.expire(self.METRICS_KEY, 30 * 24 * 60 * 60)
+            
         except Exception as exc:
-            logger.error("Failed to update completions history: %s", exc)
+            logger.error("Failed to update metrics: %s", exc)
 
-    def populate_mock_requests(self, mock_data: List[Dict[str, Any]]) -> int:
+    def get_metrics(self) -> Dict[str, Any]:
+        """Get all metrics from requests:metrics"""
         if not self.client:
-            return 0
+            return {}
         try:
-            count = 0
-            for record in mock_data:
-                request_id = str(uuid.uuid4())
-                record = {
-                    **record,
-                    "id": request_id,
-                    "status": "pending",
-                    "created_at": datetime.utcnow().isoformat(),
-                }
-                self.client.setex(f"request:pending:{request_id}", self.TTL_48_HOURS, json.dumps(record))
-                count += 1
-            logger.info("📊 Populated %s mock requests", count)
-            return count
+            metrics = self.client.hgetall(self.METRICS_KEY)
+            return metrics
         except Exception as exc:
-            logger.error("Failed to populate mock requests: %s", exc)
-            return 0
+            logger.error("Failed to get metrics: %s", exc)
+            return {}
+
+    # ==================== QUEUE STATS ====================
 
     def get_stats(self) -> Dict[str, Any]:
+        """Get comprehensive queue statistics"""
         if not self.client:
             return {"status": "disconnected"}
+
         try:
             info = self.client.info()
+            
+            queued_count = self.get_queue_length(self.QUEUE_QUEUED)
+            processing_count = self.get_queue_length(self.QUEUE_PROCESSING)
+            completed_count = self.get_queue_length(self.QUEUE_COMPLETED)
+            failed_count = self.get_queue_length(self.QUEUE_FAILED)
+            
             return {
                 "status": "connected",
-                "pending_requests": len(self.client.keys("request:pending:*")),
-                "processing_requests": len(self.client.keys("request:processing:*")),
-                "completed_requests": len(self.client.keys("request:completed:*")),
-                "total_keys": len(self.client.keys("*")),
+                "queued_requests": queued_count,
+                "processing_requests": processing_count,
+                "completed_requests": completed_count,
+                "failed_requests": failed_count,
+                "total_in_queues": queued_count + processing_count + completed_count + failed_count,
                 "memory_used": info.get("used_memory_human", "N/A"),
                 "connected_clients": info.get("connected_clients", 0),
             }
         except Exception as exc:
-            logger.error("Failed to gather Redis stats: %s", exc)
+            logger.error("Failed to get Redis stats: %s", exc)
             return {"status": "error", "error": str(exc)}
 
-    def cleanup_expired_keys(self) -> int:
+    # ==================== UTILITY OPERATIONS ====================
+
+    def get_completed_requests(self, limit: int = 50) -> List[Dict[str, Any]]:
+        """Get recent completed requests"""
+        if not self.client:
+            return []
+        try:
+            items = self.client.lrange(self.QUEUE_COMPLETED, 0, limit - 1)
+            results = []
+            for item in items:
+                try:
+                    results.append(json.loads(item))
+                except json.JSONDecodeError:
+                    continue
+            return results
+        except Exception as exc:
+            logger.error("Failed to get completed requests: %s", exc)
+            return []
+
+    def get_failed_requests(self, limit: int = 50) -> List[Dict[str, Any]]:
+        """Get recent failed requests"""
+        if not self.client:
+            return []
+        try:
+            items = self.client.lrange(self.QUEUE_FAILED, 0, limit - 1)
+            results = []
+            for item in items:
+                try:
+                    results.append(json.loads(item))
+                except json.JSONDecodeError:
+                    continue
+            return results
+        except Exception as exc:
+            logger.error("Failed to get failed requests: %s", exc)
+            return []
+
+    def get_processing_requests(self) -> List[Dict[str, Any]]:
+        """Get all requests currently being processed"""
+        if not self.client:
+            return []
+        try:
+            items = self.client.lrange(self.QUEUE_PROCESSING, 0, -1)
+            results = []
+            for item in items:
+                try:
+                    results.append(json.loads(item))
+                except json.JSONDecodeError:
+                    continue
+            return results
+        except Exception as exc:
+            logger.error("Failed to get processing requests: %s", exc)
+            return []
+
+    def populate_mock_requests(self, mock_data: List[Dict[str, Any]]) -> int:
+        """Populate the queued queue with mock requests"""
         if not self.client:
             return 0
+
+        try:
+            populated = 0
+            for record in mock_data:
+                request_id = record.get("id") or str(uuid.uuid4())
+                request = {
+                    **record,
+                    "id": request_id,
+                    "status": "queued",
+                    "created_at": datetime.utcnow().isoformat(),
+                }
+                self.client.lpush(self.QUEUE_QUEUED, json.dumps(request))
+                populated += 1
+
+            logger.info("📊 Populated %s mock requests to %s", populated, self.QUEUE_QUEUED)
+            return populated
+        except Exception as exc:
+            logger.error("Failed to populate mock requests: %s", exc)
+            return 0
+
+    def cleanup_old_data(self, max_completed: int = 1000, max_failed: int = 500) -> int:
+        """Trim completed and failed queues to prevent unbounded growth"""
+        if not self.client:
+            return 0
+        
         cleaned = 0
         try:
-            for pattern in ("request:*", "completions:*", "session:*"):
-                for key in self.client.keys(pattern):
-                    ttl = self.client.ttl(key)
-                    if ttl == -1:
-                        self.client.expire(key, self.TTL_48_HOURS)
-                        cleaned += 1
+            current_completed = self.client.llen(self.QUEUE_COMPLETED)
+            if current_completed > max_completed:
+                self.client.ltrim(self.QUEUE_COMPLETED, 0, max_completed - 1)
+                cleaned += current_completed - max_completed
+            
+            current_failed = self.client.llen(self.QUEUE_FAILED)
+            if current_failed > max_failed:
+                self.client.ltrim(self.QUEUE_FAILED, 0, max_failed - 1)
+                cleaned += current_failed - max_failed
+            
+            if cleaned > 0:
+                logger.info("🧹 Cleaned %s old records from queues", cleaned)
+            
             return cleaned
         except Exception as exc:
-            logger.error("Redis cleanup failed: %s", exc)
+            logger.error("Failed to cleanup old data: %s", exc)
             return 0
+
+    def clear_all_queues(self) -> Dict[str, int]:
+        """Clear all queues (use with caution!)"""
+        if not self.client:
+            return {}
+        
+        cleared = {}
+        for queue in [self.QUEUE_QUEUED, self.QUEUE_PROCESSING, self.QUEUE_COMPLETED, self.QUEUE_FAILED]:
+            try:
+                count = self.client.llen(queue)
+                self.client.delete(queue)
+                cleared[queue] = count
+            except Exception as exc:
+                logger.error("Failed to clear queue %s: %s", queue, exc)
+                cleared[queue] = 0
+        
+        return cleared

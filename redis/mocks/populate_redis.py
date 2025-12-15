@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Redis Mock Data Population Script (remote Redis Cloud)
-Populates Redis with mock scan data and sets 48-hour expiration
+Populates Redis with mock scan data using LIST-based queues
 """
 
 import argparse
@@ -23,6 +23,13 @@ DEFAULT_REDIS_PASSWORD = "Xk2rIW96T8ag95bsyV4q8HsnvWg4tZXL"
 DEFAULT_USE_SSL = False
 TTL_48_HOURS = 48 * 60 * 60
 BOOLEAN_TRUE = {"1", "true", "yes", "on"}
+
+# Queue names
+QUEUE_QUEUED = "requests:queued:"
+QUEUE_PROCESSING = "requests:processing:"
+QUEUE_COMPLETED = "requests:completed:"
+QUEUE_FAILED = "requests:failed:"
+METRICS_KEY = "requests:metrics:"
 
 THIS_DIR = Path(__file__).resolve().parent
 MOCK_FILE = THIS_DIR / "mockRequest.json"
@@ -122,42 +129,50 @@ def load_mock_data() -> Dict[str, Any]:
         sys.exit(1)
 
 
-def pending_requests_exist(client: redis.Redis) -> bool:
-    return bool(client.keys("request:pending:*"))
+def queued_requests_exist(client: redis.Redis) -> bool:
+    return client.llen(QUEUE_QUEUED) > 0
 
 
 def purge_existing_data(client: redis.Redis, purge_completed: bool) -> int:
-    patterns = [
-        "request:pending:*",
-        "request:processing:*",
-    ]
-    if purge_completed:
-        patterns.append("request:completed:*")
     deleted = 0
-    for pattern in patterns:
-        keys = client.keys(pattern)
-        if keys:
-            client.delete(*keys)
-            deleted += len(keys)
-            print(f"  ✓ Deleted {len(keys)} keys matching '{pattern}'")
-    if purge_completed and client.exists("completions:recent"):
-        client.delete("completions:recent")
-        deleted += 1
-        print("  ✓ Deleted 'completions:recent'")
+    
+    # Clear queued and processing queues
+    for queue in [QUEUE_QUEUED, QUEUE_PROCESSING]:
+        count = client.llen(queue)
+        if count > 0:
+            client.delete(queue)
+            deleted += count
+            print(f"  ✓ Cleared {count} items from '{queue}'")
+    
+    # Optionally clear completed and failed
+    if purge_completed:
+        for queue in [QUEUE_COMPLETED, QUEUE_FAILED]:
+            count = client.llen(queue)
+            if count > 0:
+                client.delete(queue)
+                deleted += count
+                print(f"  ✓ Cleared {count} items from '{queue}'")
+        
+        # Clear metrics
+        if client.exists(METRICS_KEY):
+            client.delete(METRICS_KEY)
+            deleted += 1
+            print(f"  ✓ Cleared '{METRICS_KEY}'")
+    
     return deleted
 
 
-def populate_pending_requests(client: redis.Redis, requests: List[Dict[str, Any]]) -> int:
+def populate_queued_requests(client: redis.Redis, requests: List[Dict[str, Any]]) -> int:
     total = 0
     for entry in requests:
         request_id = entry.get("id") or str(uuid.uuid4())
         payload = {
             **entry,
             "id": request_id,
-            "status": "pending",
+            "status": "queued",
             "created_at": datetime.utcnow().isoformat(),
         }
-        client.setex(f"request:pending:{request_id}", TTL_48_HOURS, json.dumps(payload))
+        client.lpush(QUEUE_QUEUED, json.dumps(payload))
         total += 1
     return total
 
@@ -165,74 +180,54 @@ def populate_pending_requests(client: redis.Redis, requests: List[Dict[str, Any]
 def populate_user_sessions(client: redis.Redis, sessions: List[Dict[str, Any]]) -> int:
     total = 0
     for session in sessions:
-        key = f"session:{session['session_id']}"
+        key = f"sessions:{session['session_id']}"
         client.setex(key, TTL_48_HOURS, json.dumps(session))
-        client.sadd("sessions:active", session["session_id"])
-        client.expire("sessions:active", TTL_48_HOURS)
         total += 1
     return total
 
 
-def populate_metrics(client: redis.Redis, metrics: Dict[str, Any]) -> None:
-    for key, value in metrics.items():
-        client.setex(f"metrics:{key}", TTL_48_HOURS, json.dumps(value))
-    client.setex("metrics:all", TTL_48_HOURS, json.dumps(metrics))
-
-
-def populate_auxiliary_data(client: redis.Redis) -> None:
-    samples = [
-        {
-            "key": "scan:nmap:test_quick",
-            "data": {"type": "nmap", "result": "quick scan completed", "ports": [22, 80]},
-        },
-        {
-            "key": "scan:nikto:test_web",
-            "data": {"type": "nikto", "result": "web scan completed", "vulns": 3},
-        },
-    ]
-    for sample in samples:
-        client.setex(sample["key"], TTL_48_HOURS, json.dumps(sample["data"]))
-    info = {
-        "populated_at": datetime.utcnow().isoformat(),
-        "expires_at": (datetime.utcnow() + timedelta(hours=48)).isoformat(),
-        "total_keys": client.dbsize(),
-        "auto_cleanup": True,
-    }
-    client.setex("system:population_info", TTL_48_HOURS, json.dumps(info))
-    client.setex("system:cleanup_trigger", TTL_48_HOURS, "trigger_cleanup")
+def populate_initial_metrics(client: redis.Redis) -> None:
+    today = datetime.utcnow().strftime("%Y-%m-%d")
+    client.hset(METRICS_KEY, f"total_scans:{today}", 0)
+    client.hset(METRICS_KEY, f"successful_scans:{today}", 0)
+    client.hset(METRICS_KEY, f"failed_scans:{today}", 0)
+    client.hset(METRICS_KEY, "last_activity", datetime.utcnow().isoformat())
+    client.expire(METRICS_KEY, 30 * 24 * 60 * 60)  # 30 days
 
 
 def main():
     parser = argparse.ArgumentParser(description="Populate remote Redis Cloud with mock scan data.")
-    parser.add_argument("--force", action="store_true", help="Purge pending/processing requests before seeding.")
+    parser.add_argument("--force", action="store_true", help="Purge queued/processing requests before seeding.")
     parser.add_argument(
         "--keep-completed",
         action="store_true",
-        help="When used with --force, preserves completed requests/history.",
+        help="When used with --force, preserves completed/failed requests.",
     )
     args = parser.parse_args()
 
     client = connect_redis()
     data = load_mock_data()
 
-    if not args.force and pending_requests_exist(client):
-        print("⚠️  Pending requests already exist. No data seeded. Use --force to overwrite.")
+    if not args.force and queued_requests_exist(client):
+        print("⚠️  Queued requests already exist. No data seeded. Use --force to overwrite.")
         sys.exit(0)
 
     if args.force:
         deleted = purge_existing_data(client, purge_completed=not args.keep_completed)
-        print(f"🧹 Cleared {deleted} existing request keys")
+        print(f"🧹 Cleared {deleted} existing items")
 
-    queued = populate_pending_requests(client, data.get("scan_requests", []))
+    queued = populate_queued_requests(client, data.get("scan_requests", []))
     sessions = populate_user_sessions(client, data.get("user_sessions", []))
-    populate_metrics(client, data.get("system_metrics", {}))
-    populate_auxiliary_data(client)
+    populate_initial_metrics(client)
 
     print("\n✅ Population completed!")
-    print(f"  • Pending requests queued: {queued}")
+    print(f"  • Requests queued: {queued}")
     print(f"  • Sessions stored: {sessions}")
-    print(f"  • Total keys after seeding: {client.dbsize()}")
-    print("  • Data will auto-expire in 48 hours")
+    print(f"  • Queue lengths:")
+    print(f"    - {QUEUE_QUEUED}: {client.llen(QUEUE_QUEUED)}")
+    print(f"    - {QUEUE_PROCESSING}: {client.llen(QUEUE_PROCESSING)}")
+    print(f"    - {QUEUE_COMPLETED}: {client.llen(QUEUE_COMPLETED)}")
+    print(f"    - {QUEUE_FAILED}: {client.llen(QUEUE_FAILED)}")
 
 
 if __name__ == "__main__":

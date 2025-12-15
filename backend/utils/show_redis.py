@@ -21,6 +21,13 @@ DEFAULT_REDIS_PASSWORD = "Xk2rIW96T8ag95bsyV4q8HsnvWg4tZXL"
 DEFAULT_USE_SSL = False
 BOOLEAN_TRUE = {"1", "true", "yes", "on"}
 
+# Queue names
+QUEUE_QUEUED = "requests:queued:"
+QUEUE_PROCESSING = "requests:processing:"
+QUEUE_COMPLETED = "requests:completed:"
+QUEUE_FAILED = "requests:failed:"
+METRICS_KEY = "requests:metrics:"
+
 
 def _as_bool(value: Optional[str], default: bool = False) -> bool:
     if value is None:
@@ -120,7 +127,6 @@ class RedisViewer:
                 "used_memory_human": info.get("used_memory_human", "N/A"),
                 "connected_clients": info.get("connected_clients", 0),
                 "total_commands_processed": info.get("total_commands_processed", 0),
-                "keyspace": info.get("db0", {}),
             }
         except Exception:
             return {}
@@ -134,141 +140,114 @@ class RedisViewer:
             print(f"🔧 Redis Version: {info.get('redis_version', 'N/A')}")
             print(f"💾 Memory Usage: {info.get('used_memory_human', 'N/A')}")
             print(f"👥 Connected Clients: {info.get('connected_clients', 0)}")
-            keyspace = info.get("keyspace", {})
-            if keyspace:
-                print(f"🔑 Total Keys: {keyspace.get('keys', 0)}")
-                print(f"⏰ Keys with TTL: {keyspace.get('expires', 0)}")
         print("=" * 80)
 
-    def get_all_keys_by_pattern(self) -> Dict[str, List[str]]:
+    def show_queue_summary(self) -> None:
+        """Show summary of all queues"""
         if not self.client:
-            return {}
-        patterns = {
-            "Pending Requests": "request:pending:*",
-            "Processing Requests": "request:processing:*",
-            "Completed Requests": "request:completed:*",
-            "Recent Completions": "completions:recent",
-            "User Sessions": "session:*",
-            "System Metrics": "metrics:*",
-            "Cache Data": "cache:*",
-            "Other Keys": "*",
-        }
-        found: Dict[str, List[str]] = {}
-        seen = set()
-        for category, pattern in patterns.items():
-            keys = self.client.keys(pattern)
-            if category == "Other Keys":
-                keys = [key for key in keys if key not in seen]
-            else:
-                seen.update(keys)
-            found[category] = sorted(keys)
-        return found
+            print("❌ Not connected to Redis")
+            return
 
-    def format_json_value(self, value: str, max_length: int = 100) -> str:
-        try:
-            parsed = json.loads(value)
-            formatted = json.dumps(parsed, indent=2)
-            return formatted if len(formatted) <= max_length else formatted[:max_length] + "...\n}"
-        except Exception:
-            return value if len(value) <= max_length else value[:max_length] + "..."
+        print("\n📋 QUEUE SUMMARY")
+        print("-" * 60)
+        
+        queues = [
+            (QUEUE_QUEUED, "⏳ Queued"),
+            (QUEUE_PROCESSING, "🔄 Processing"),
+            (QUEUE_COMPLETED, "✅ Completed"),
+            (QUEUE_FAILED, "❌ Failed"),
+        ]
+        
+        summary_data = []
+        for queue_name, label in queues:
+            count = self.client.llen(queue_name)
+            summary_data.append([label, queue_name, count])
+        
+        print(tabulate(summary_data, headers=["Status", "Queue", "Count"], tablefmt="simple"))
 
-    def show_key_details(self, key: str):
+    def show_queue_contents(self, queue_name: str, limit: int = 10) -> None:
+        """Show contents of a specific queue"""
         if not self.client:
             return
-        try:
-            key_type = self.client.type(key)
-            ttl = self.client.ttl(key)
-            print(f"\n🔑 KEY: {key}")
-            print("-" * 60)
-            print(f"Type: {key_type}")
-            if ttl == -1:
-                ttl_text = "No expiration"
-            elif ttl == -2:
-                ttl_text = "Key doesn't exist"
-            else:
-                ttl_text = f"{ttl} seconds"
-            print(f"TTL: {ttl_text}")
-            if key_type == "string":
-                value = self.client.get(key)
-                print(f"Value:\n{self.format_json_value(value)}")
-            elif key_type == "list":
-                length = self.client.llen(key)
-                print(f"List Length: {length}")
-                for idx, item in enumerate(self.client.lrange(key, 0, 4)):
-                    print(f"  [{idx}]: {self.format_json_value(item, 50)}")
-                if length > 5:
-                    print(f"  ... and {length - 5} more items")
-            elif key_type == "hash":
-                data = self.client.hgetall(key)
-                print("Hash Fields:")
-                for field, value in data.items():
-                    print(f"  {field}: {self.format_json_value(value, 50)}")
-            elif key_type == "set":
-                members = list(self.client.smembers(key))
-                print(f"Set Members ({len(members)}):")
-                for member in members[:5]:
-                    print(f"  - {member}")
-                if len(members) > 5:
-                    print(f"  ... and {len(members) - 5} more")
-        except Exception as exc:
-            print(f"❌ Error reading key {key}: {exc}")
 
-    def show_category_summary(self) -> Dict[str, List[str]]:
-        categories = self.get_all_keys_by_pattern()
-        summary: List[List[str]] = []
-        total = 0
-        for category, keys in categories.items():
-            count = len(keys)
-            total += count
-            if count == 0:
-                status = "📪 Empty"
-            elif count < 5:
-                status = f"📋 {count} keys"
-            else:
-                status = f"📊 {count} keys"
-            sample = keys[0] if keys else "None"
-            summary.append([category, status, sample])
-        print(f"\n📋 CATEGORY SUMMARY (Total: {total} keys)")
-        print(tabulate(summary, headers=["Category", "Status", "Sample Key"], tablefmt="grid"))
-        return categories
+        items = self.client.lrange(queue_name, 0, limit - 1)
+        total = self.client.llen(queue_name)
+        
+        print(f"\n📄 {queue_name} ({total} total items)")
+        print("-" * 60)
+        
+        if not items:
+            print("  (empty)")
+            return
 
-    def show_all_data(self, detailed: bool = False):
+        for i, item in enumerate(items, 1):
+            try:
+                data = json.loads(item)
+                print(f"\n  [{i}] ID: {data.get('id', 'N/A')}")
+                print(f"      Target: {data.get('target', 'N/A')}")
+                print(f"      Type: {data.get('scanType', 'N/A')}")
+                print(f"      Status: {data.get('status', 'N/A')}")
+                if data.get('error'):
+                    print(f"      Error: {data.get('error')}")
+            except json.JSONDecodeError:
+                print(f"  [{i}] (invalid JSON)")
+
+        if total > limit:
+            print(f"\n  ... and {total - limit} more items")
+
+    def show_metrics(self) -> None:
+        """Show metrics data"""
+        if not self.client:
+            return
+
+        print(f"\n📈 METRICS ({METRICS_KEY})")
+        print("-" * 60)
+        
+        if not self.client.exists(METRICS_KEY):
+            print("  (no metrics recorded)")
+            return
+
+        metrics = self.client.hgetall(METRICS_KEY)
+        for key, value in sorted(metrics.items()):
+            print(f"  {key}: {value}")
+
+    def show_all_data(self, detailed: bool = False, limit: int = 5):
+        """Show all Redis data"""
         if not self.client:
             print("❌ Not connected to Redis.")
             return
+
         self.show_header()
-        categories = self.show_category_summary()
-        if detailed:
-            print("\n📄 DETAILED KEY DATA")
-            print("=" * 80)
-            for category, keys in categories.items():
-                if not keys:
-                    continue
-                print(f"\n📁 {category.upper()}")
-                print("=" * 60)
-                for key in keys:
-                    self.show_key_details(key)
-                    if key != keys[-1]:
-                        print("\n" + "-" * 40)
-        else:
-            print("\n💡 Use --detailed flag to see full key contents")
+        self.show_queue_summary()
+        self.show_metrics()
 
-    def search_keys(self, pattern: str):
+        if detailed:
+            for queue in [QUEUE_QUEUED, QUEUE_PROCESSING, QUEUE_COMPLETED, QUEUE_FAILED]:
+                self.show_queue_contents(queue, limit)
+
+    def search_by_id(self, request_id: str) -> None:
+        """Search for a request by ID across all queues"""
         if not self.client:
-            print("❌ Not connected to Redis.")
             return
-        keys = self.client.keys(pattern)
-        print(f"\n🔍 SEARCH RESULTS for pattern: {pattern}")
-        print("=" * 60)
-        if not keys:
-            print("📪 No keys found")
-            return
-        print(f"Found {len(keys)} keys:")
-        for key in sorted(keys):
-            print(f"🔑 {key}")
-        print("\n📄 SAMPLE KEY DETAILS:")
-        for key in sorted(keys)[:3]:
-            self.show_key_details(key)
+
+        print(f"\n🔍 Searching for request ID: {request_id}")
+        print("-" * 60)
+
+        found = False
+        for queue in [QUEUE_QUEUED, QUEUE_PROCESSING, QUEUE_COMPLETED, QUEUE_FAILED]:
+            items = self.client.lrange(queue, 0, -1)
+            for item in items:
+                try:
+                    data = json.loads(item)
+                    if data.get('id') == request_id:
+                        print(f"\n✅ Found in {queue}:")
+                        print(json.dumps(data, indent=2))
+                        found = True
+                except json.JSONDecodeError:
+                    continue
+
+        if not found:
+            print("❌ Request not found in any queue")
 
 
 def main():
@@ -277,14 +256,18 @@ def main():
     if not viewer.client:
         print("❌ Cannot connect to Redis. Exiting.")
         sys.exit(1)
+
     detailed = "--detailed" in sys.argv or "-d" in sys.argv
-    search_pattern = None
+    
+    # Check for search argument
+    search_id = None
     for idx, arg in enumerate(sys.argv):
         if arg in ("--search", "-s") and idx + 1 < len(sys.argv):
-            search_pattern = sys.argv[idx + 1]
+            search_id = sys.argv[idx + 1]
             break
-    if search_pattern:
-        viewer.search_keys(search_pattern)
+
+    if search_id:
+        viewer.search_by_id(search_id)
     else:
         viewer.show_all_data(detailed=detailed)
 

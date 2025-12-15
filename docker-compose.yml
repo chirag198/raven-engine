@@ -72,7 +72,7 @@ services:
       - REDIS_PASSWORD=Xk2rIW96T8ag95bsyV4q8HsnvWg4tZXL
       - REDIS_DB=0
       - REDIS_USE_SSL=false
-      - REDIS_ENABLED=true
+      - USE_MOCK_REQUESTS=false
 
   frontendv2:
     build:
