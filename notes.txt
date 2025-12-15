@@ -41,3 +41,4 @@ docker system prune -f : to clean everythingcls
 
 
 //post redis
+python backend/utils/clean_redis.py pending_requests processing_requests completed_requests recent_completions

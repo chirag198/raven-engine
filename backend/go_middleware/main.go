@@ -27,6 +27,7 @@ type PythonScanResponse map[string]interface{}
 // =============================
 // MAIN ENTRY
 // =============================
+
 func main() {
 	http.HandleFunc("/scan", scanHandler)
 
@@ -37,6 +38,7 @@ func main() {
 // =============================
 // SCAN HANDLER
 // =============================
+
 func scanHandler(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method != http.MethodPost {
@@ -88,14 +90,14 @@ func scanHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Call Python
+	// Call Python backend
 	result, err := sendToPython(pythonURL, pythonReq)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("Python error: %s", err.Error()), http.StatusInternalServerError)
 		return
 	}
 
-	// Format output cleanly
+	// Normalize output
 	clean := buildCleanResponse(req, result)
 
 	w.Header().Set("Content-Type", "application/json")
@@ -105,6 +107,7 @@ func scanHandler(w http.ResponseWriter, r *http.Request) {
 // =============================
 // Build Clean, Unified Output
 // =============================
+
 func buildCleanResponse(input ScanRequest, pythonResp PythonScanResponse) map[string]interface{} {
 
 	clean := make(map[string]interface{})
@@ -112,16 +115,47 @@ func buildCleanResponse(input ScanRequest, pythonResp PythonScanResponse) map[st
 	clean["target"] = input.Target
 	clean["scanType"] = input.ScanType
 
-	// ===============================================
-	// CASE 1 — SYSTEM SCAN (Simple response)
-	// ===============================================
-	// Expected:
-	// { "status": "success", "target": "...", "results": "raw text" }
-	// ===============================================
+	// ======================================================
+	// CASE 0 — NEW SYSTEM SCAN (FINAL STRUCTURED FORMAT)
+	// Python already returns complete scan_results
+	// ======================================================
+	if scanType, ok := pythonResp["scanType"].(string); ok && scanType != "" {
+
+		if sr, ok := pythonResp["scanner_results"].(map[string]interface{}); ok {
+			clean["scanner_results"] = sr
+		}
+
+		if v, ok := pythonResp["vulnerabilities"].([]interface{}); ok {
+			clean["vulnerabilities"] = v
+		} else {
+			clean["vulnerabilities"] = []interface{}{}
+		}
+
+		if s, ok := pythonResp["summary"].(map[string]interface{}); ok {
+			clean["summary"] = s
+		} else {
+			clean["summary"] = map[string]int{
+				"critical": 0,
+				"high":     0,
+				"medium":   0,
+				"low":      0,
+				"info":     0,
+				"total":    0,
+			}
+		}
+
+		return clean
+	}
+
+	// ======================================================
+	// CASE 1 — OLD SYSTEM SCAN (RAW STRING)
+	// ======================================================
 	if rawResults, ok := pythonResp["results"].(string); ok {
+
 		clean["scanner_results"] = map[string]interface{}{
 			"nmap": rawResults,
 		}
+
 		clean["vulnerabilities"] = []interface{}{}
 		clean["summary"] = map[string]int{
 			"critical": 0,
@@ -131,18 +165,16 @@ func buildCleanResponse(input ScanRequest, pythonResp PythonScanResponse) map[st
 			"info":     0,
 			"total":    0,
 		}
+
 		return clean
 	}
 
-	// ===============================================
-	// CASE 2 — WEB SCAN (Nested structure)
-	// ===============================================
-	// Expected:
-	// { "results": { "nikto": {...}, "xss": {...}, ... } }
-	// ===============================================
+	// ======================================================
+	// CASE 2 — WEB SCAN
+	// ======================================================
 	resultsMap, ok := pythonResp["results"].(map[string]interface{})
 	if !ok {
-		clean["error"] = "Invalid Python response format (no results block)"
+		clean["error"] = "Invalid Python response format"
 		return clean
 	}
 
@@ -150,15 +182,18 @@ func buildCleanResponse(input ScanRequest, pythonResp PythonScanResponse) map[st
 
 	// Merge vulnerabilities across tools
 	allVulns := []map[string]interface{}{}
+
 	for _, toolResult := range resultsMap {
 		r, ok := toolResult.(map[string]interface{})
 		if !ok {
 			continue
 		}
+
 		vlist, ok := r["vulnerabilities"].([]interface{})
 		if !ok {
 			continue
 		}
+
 		for _, v := range vlist {
 			if mv, ok := v.(map[string]interface{}); ok {
 				allVulns = append(allVulns, mv)
@@ -168,7 +203,6 @@ func buildCleanResponse(input ScanRequest, pythonResp PythonScanResponse) map[st
 
 	clean["vulnerabilities"] = allVulns
 
-	// Severity summary
 	summary := map[string]int{
 		"critical": 0,
 		"high":     0,
@@ -191,10 +225,10 @@ func buildCleanResponse(input ScanRequest, pythonResp PythonScanResponse) map[st
 	return clean
 }
 
-
 // =============================
 // Helper: Send Request to Python
 // =============================
+
 func sendToPython(url string, data map[string]interface{}) (PythonScanResponse, error) {
 
 	raw, _ := json.Marshal(data)
@@ -217,6 +251,7 @@ func sendToPython(url string, data map[string]interface{}) (PythonScanResponse, 
 // =============================
 // Auth Stub
 // =============================
+
 func validateToken(token string) bool {
 	return token == "VALID_TOKEN"
 }

@@ -1,6 +1,6 @@
 import xml.etree.ElementTree as ET
 from typing import Dict, List
-from summary import compute_summary
+from pinger.summary import compute_summary
 SERVICE_SEVERITY = {
     "ftp": "medium",
     "telnet": "high",
