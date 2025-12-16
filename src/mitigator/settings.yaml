@@ -1,0 +1,74 @@
+# ============================================================================
+# Vulnerability Mitigation Configuration
+# ============================================================================
+# This file configures the vulnerability mitigation assistant.
+# All sensitive values use environment variable substitution via ${VAR_NAME}.
+# Copy .env.example to .env and fill in your actual values.
+
+# ============================================================================
+# Language Model Configuration
+# ============================================================================
+models:
+  # GenAI Provider Type
+  # Options: "azure" or "openai"
+  # Determines which AI provider to use for code analysis
+  genai_type: ${GENAI_TYPE}
+
+  # ----------------------------------------------------------------------------
+  # Azure OpenAI Configuration
+  # ----------------------------------------------------------------------------
+  # Used when genai_type is set to "azure"
+  azure_openai:
+    # Azure OpenAI endpoint URL (e.g., https://your-resource.openai.azure.com)
+    api_base: ${AZURE_OPENAI_API_BASE}
+
+    # Azure OpenAI API version (e.g., 2024-08-01-preview)
+    api_version: ${AZURE_OPENAI_API_VERSION}
+
+    # Azure OpenAI API key for authentication
+    api_key: ${AZURE_OPENAI_API_KEY}
+
+    # Azure deployment name for the model you've deployed
+    deployment_name: ${AZURE_OPENAI_DEPLOYMENT_NAME}
+
+  # ----------------------------------------------------------------------------
+  # OpenAI Configuration
+  # ----------------------------------------------------------------------------
+  # Used when genai_type is set to "openai"
+  openai:
+    # OpenAI API key (starts with sk-proj- or sk-)
+    api_key: ${OPENAI_API_KEY}
+
+    # OpenAI model name (e.g., gpt-4o, gpt-4-turbo, gpt-4o-mini)
+    model_name: ${OPENAI_MODEL_NAME}
+
+# ============================================================================
+# Project Configuration
+# ============================================================================
+
+# Source code language
+# Options: "python" (add more languages as supported)
+source_language: ${SOURCE_LANGUAGE}
+
+# Path to the vulnerable codebase to analyze
+# Can be relative to project root or absolute path
+# Example: "input/django-vulnerable-app"
+mitigation_input_path: ${MITIGATION_INPUT_PATH}
+
+# Path to the SARIF vulnerability report file
+# Can be relative to project root or absolute path
+# Example: "input/django_vulnerabilities_report.sarif"
+sarif_report_path: ${SARIF_REPORT_PATH}
+
+# Path to the output directory for generated files
+# Can be relative to project root or absolute path
+# Example: "output"
+mitigation_output_path: ${MITIGATION_OUTPUT_PATH}
+
+# ============================================================================
+# Logging Configuration
+# ============================================================================
+
+# Logging level for the application
+# Options: DEBUG, INFO, WARNING, ERROR, CRITICAL
+log_level: ${LOG_LEVEL}
