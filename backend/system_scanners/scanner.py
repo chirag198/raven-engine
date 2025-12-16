@@ -10,7 +10,7 @@ def run_nmap_scan(target: str, scan_type: str = "quick") -> str:
     
     scan_commands = {
         "quick": ["nmap", "-F", "-T4", target],
-        "full": ["nmap", "-p-", "-T4", target],
+        "full": ["nmap","-p-","-sS","-sV","-O","--script","vuln","--open","-T4","-oX","-",target],
         "vuln": ["nmap", "-sV", "-sC", target],
     }
     

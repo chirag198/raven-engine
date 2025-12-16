@@ -1,92 +1,130 @@
-# raven-engine
-
-
-
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
-
+# 🚀 Distributed Scanning System — Architecture & Workflow
+This document describes the architecture, components, and data flow for a distributed scanning system. The system accepts scan requests, validates and routes them to specialized scanner services, and stores results in a centralized intermediate database (Redis).
+## Table of contents
+- [Tech stack](#tech-stack)
+- [High-level flow](#high-level-flow)
+- [Data model / Example request](#data-model--example-request)
+- [Pinger service (FastAPI)](#pinger-service-fastapi)
+- [Backend middleware (Golang)](#backend-middleware-golang)
+- [Scanner services (FastAPI)](#scanner-services-fastapi)
+- [Redis (intermediate DB)](#redis-intermediate-db)
+- [Sequence / Flowchart](#sequence--flowchart)
+- [Component responsibilities (summary)](#component-responsibilities-summary)
+## Tech stack
+| Component | Technology |
+|---|---:|
+| Backend middleware API | Golang |
+| Pinger service | FastAPI |
+| Scanner services (system/code/web) | FastAPI |
+| Intermediate database | Redis |
+| Data format | JSON (includes auth token) |
+## High-level flow
+Client → JSON → Redis → Pinger → Golang Backend → Scanner Services → Redis (updated results)
+## Data model / Example request
+Scan requests are JSON objects stored in Redis. Each request should include the following fields:
+- `task_id` — unique identifier
+- `resource` — URL, IP, website, or code reference
+- `scan_type` — `system`, `code`, or `web`
+- `auth_token` — token used by the Backend for authentication
+- `metadata` — optional object, timestamps, user info, etc.
+- `timestamp` — submission time in ISO8601
+- `status` — `submitted`, `in-progress`, `done`, or `failed`
+Example stored structure:
+```json
+{
+      "task_id": "12345",
+      "resource": "https://example.com",
+      "scan_type": "web",
+      "auth_token": "jwt_or_other_token",
+      "metadata": { /* user/meta fields */ },
+      "timestamp": "2025-01-01T10:00:00Z",
+      "status": "submitted"
+}
 ```
-cd existing_repo
-git remote add origin https://git.garage.epam.com/raven/raven-engine.git
-git branch -M main
-git push -uf origin main
+Redis may store tasks in a list, stream, or hash depending on implementation needs (throughput, ordering, TTLs).
+## Pinger service (FastAPI)
+The Pinger is a periodic worker that polls Redis for new scan jobs and performs a reachability check.
+Selection criteria for processing a task:
+- `status == "submitted"` OR
+- task age < 48 hours (to re-check recent tasks depending on retry policy)
+Responsibilities:
+- Fetch submitted / fresh tasks from Redis
+- Check reachability of the `resource` (URL/IP/website)
+- If reachable → forward the full JSON to the Golang backend
+- If unreachable → mark the task as `failed` in Redis (with reason)
+Note: reachability checks are performed by the Pinger (not by the backend).
+## Backend middleware (Golang)
+The Golang backend is the central orchestrator. It receives reachable task payloads from the Pinger and handles authentication, validation, and routing.
+Responsibilities:
+- Authenticate the request using the `auth_token` from the JSON
+- Validate required fields and task structure
+- Based on `scan_type`, forward the task to the appropriate scanner service
+- Wait for scanner response (sync / async strategy depends on design)
+- Forward results back to the Pinger for the final Redis update
+Scanner service options:
+- System Scan Service
+- Code Scan Service
+- Web Scan Service
+Each scanner is implemented as a FastAPI service.
+## Scanner services (FastAPI)
+Each scanner performs the actual scan. Typical flow:
+- Receive forwarded JSON payload
+- Execute scanning routine for that domain
+- Produce a result payload and append it to the original JSON
+- Return the updated JSON to the Golang backend
+Example scanner response:
+```json
+{
+      "task_id": "12345",
+      "resource": "https://example.com",
+      "scan_type": "web",
+      "result": { /* scanner-specific findings */ },
+      "status": "done"
+}
 ```
-
-## Integrate with your tools
-
-- [ ] [Set up project integrations](https://git.garage.epam.com/raven/raven-engine/-/settings/integrations)
-
-## Collaborate with your team
-
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Automatically merge when pipeline succeeds](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing(SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thank you to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+## Redis (intermediate DB)
+Redis acts as the intermediate store for tasks and results. It should store:
+- the request payload
+- status and status transitions
+- timestamps (submitted, started, completed)
+- result payload when available
+Storage choices (list/hash/stream) depend on ordering, atomicity and scalability requirements.
+## Sequence / Flowchart
+1. Client submits JSON → stored in Redis with `status: submitted`
+2. Pinger polls Redis and picks up `submitted` or recent tasks
+3. Pinger performs reachability check
+       - If unreachable → mark `failed` in Redis
+       - If reachable → forward to Backend (Golang)
+4. Backend authenticates and validates the task
+5. Backend routes task to the appropriate Scanner (FastAPI)
+6. Scanner runs, appends `result` to JSON and replies to Backend
+7. Backend sends updated JSON back to Pinger
+8. Pinger updates Redis with `status: done/failed`, result payload, and completion timestamp
+Simple ASCII flow:
+```
+Client
+      ↓
+Redis (store submitted)
+      ↓
+Pinger (pick submitted / <48h)
+      ↓
+Reachability check → if ok
+      ↓
+Backend (Golang) → Authenticate & validate
+      ↓
+Route to Scanner (FastAPI)
+      ↓
+Scanner returns result JSON
+      ↓
+Backend → Pinger
+      ↓
+Pinger updates Redis (done/failed)
+```
+If you use Mermaid for diagrams (e.g., in GitHub), you can replace the ASCII diagram with a Mermaid sequence diagram.
+## Component responsibilities (summary)
+- Pinger (FastAPI): fetch tasks from Redis, perform reachability checks, forward reachable tasks to Backend, update Redis with final results.
+- Backend Middleware (Golang): authenticate via `auth_token`, validate input, route to scanner services, return results to Pinger.
+- Scanner Services (FastAPI): execute domain-specific scans, return results appended to the original JSON.
+- Redis: central intermediate store for requests, statuses, TTL/age checks, and final results.
+- Middleware: written in Golang for performance and concurrency.
+---

@@ -1,46 +1,36 @@
 from typing import Any
 from scanners.base import BaseScanner
 from system_scanners.scanner import run_nmap_scan
+from pinger.nmap_result_transformer import transform_nmap_xml
 import logging
-
 
 logger = logging.getLogger(__name__)
 
 
-
-
 class SystemScannerService(BaseScanner):
-    """High-level service for system (network/host) scanning.
+    """High-level service for system (network/host) scanning."""
 
-
-    Available scan_type values (string):
-    - "quick" : quick/top-ports scan
-    - "full" : full portspace (-p-)
-    - "vuln" : version + default scripts (-sV -sC)
-
-
-    The service normalizes results into a dict with keys:
-    - status: "success" / "error"
-    - target
-    - results: raw nmap output (string) or error message
-    """
-
-
-    def scan(self, target: str, scan_type: str = "quick") -> Any:
-        logger.info(f"SystemScannerService: scanning {target} (type={scan_type})")
-
+    def scan(self, target: str, scan_type: str = "system-full") -> Any:
+        logger.info("SystemScannerService: scanning %s (%s)", target, scan_type)
 
         try:
-            raw = run_nmap_scan(target, scan_type)
-            return {
-            "status": "success",
-            "target": target,
-            "results": raw
-            }
+            # Always run full scan for system-full
+            raw_xml = run_nmap_scan(target, "full")
+
+            # ✅ STEP 6 (THIS IS CORRECT)
+            final_results = transform_nmap_xml(
+                xml_output=raw_xml,
+                target=target
+            )
+
+            # ✅ RETURN AS-IS (NO WRAPPING)
+            return final_results
+
         except Exception as e:
             logger.exception("System scan error")
             return {
-            "status": "error",
-            "target": target,
-            "results": str(e)
+                "status": "error",
+                "error": str(e),
+                "target": target,
+                "scanType": scan_type,
             }

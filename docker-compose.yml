@@ -9,7 +9,7 @@ networks:
 
 services:
   target:
-    build: 
+    build:
       context: ./target
       dockerfile: Dockerfile
     container_name: target
@@ -20,40 +20,34 @@ services:
       - "8080:80"
     restart: unless-stopped
 
-  # ========================================
-  # REDIS CACHE (Production - Internal Only)
-  # ========================================
   redis-cache:
-    build: 
+    build:
       context: ./redis
       dockerfile: Dockerfile
     container_name: redis-cache
     networks:
       - blackflag
-    # ⚠️ NO 'ports:' section - completely isolated!
+    ports:
+      - "6379:6379"
     restart: unless-stopped
     volumes:
       - redis-data:/data
       - redis-logs:/var/log/redis
-      - ./redis/mocks:/mocks:ro  # Share mock data as read-only
+      - ./redis/mocks:/mocks:ro
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 10s
-    # Production security settings
     security_opt:
       - no-new-privileges:true
     read_only: true
     tmpfs:
       - /tmp:noexec,nosuid,size=100m
 
-  # ========================================
-  # BACKEND V2 (Python + Go Middleware + Pinger)
-  # ========================================
   backendv2:
-    build: 
+    build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: backendv2
@@ -65,24 +59,23 @@ services:
     restart: unless-stopped
     depends_on:
       - target
-      - redis-cache  # ← Add Redis dependency
+      - redis-cache
     volumes:
-      - ./redis/mocks:/app/mocks:ro  # Share mock data to backend
+      - ./redis/mocks:/app/mocks:ro
     cap_add:
       - NET_ADMIN
       - NET_RAW
     environment:
-      # Redis Configuration
-      - REDIS_HOST=redis-cache
-      - REDIS_PORT=6379
+      - REDIS_HOST=redis-12531.crce206.ap-south-1-1.ec2.cloud.redislabs.com
+      - REDIS_PORT=12531
+      - REDIS_USER=default
+      - REDIS_PASSWORD=Xk2rIW96T8ag95bsyV4q8HsnvWg4tZXL
       - REDIS_DB=0
-      - REDIS_ENABLED=true
+      - REDIS_USE_SSL=false
+      - USE_MOCK_REQUESTS=false
 
-  # ========================================
-  # FRONTEND V2 (React Web Interface)
-  # ========================================
   frontendv2:
-    build: 
+    build:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: frontendv2
@@ -94,43 +87,6 @@ services:
     depends_on:
       - backendv2
 
-  # ========================================
-  # CODEQL SCANNER SERVICE
-  # ========================================
-  code-scan:
-    build: 
-      context: ./code-scan
-      dockerfile: Dockerfile
-    container_name: code-scan
-    networks:
-      - blackflag
-      - default
-    ports:
-      - "9000:80"
-    restart: unless-stopped
-    volumes:
-      - codeql-workspace:/tmp/codeql-workspace
-      - codeql-cache:/opt/codeql/cache
-    environment:
-      - FLASK_ENV=production
-      - CODEQL_HOME=/opt/codeql
-      - PYTHONPATH=/app/backend
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost/api/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
-    # Security and resource limits
-    security_opt:
-      - no-new-privileges:true
-    mem_limit: 4g
-    memswap_limit: 4g
-    cpu_shares: 1024
-
-# ========================================
-# VOLUMES FOR PERSISTENT DATA
-# ========================================
 volumes:
   redis-data:
     name: blackflag_redis_data

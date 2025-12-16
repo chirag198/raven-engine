@@ -56,7 +56,7 @@ service mysql start
 # Open dummy random listeners
 # ------------------------------
 for PORT in "${RANDOM_PORTS[@]}"; do
-    nohup nc -l -p "$PORT" >/dev/null 2>&1 &
+    nohup nc -lk 0.0.0.0 "$PORT" >/dev/null 2>&1 &
 done
 
 # ------------------------------

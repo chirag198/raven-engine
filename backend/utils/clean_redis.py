@@ -4,218 +4,250 @@ Redis Database Cleaner
 Cleans all scanner-related data from Redis database
 """
 
-import redis
 import json
+import os
+import ssl
 import sys
-from datetime import datetime
-from typing import Dict, List, Any
+from typing import Any, Dict, List, Optional
+
+import redis
+
+DEFAULT_REDIS_HOST = "redis-12531.crce206.ap-south-1-1.ec2.cloud.redislabs.com"
+DEFAULT_REDIS_PORT = 12531
+DEFAULT_REDIS_USER = "default"
+DEFAULT_REDIS_PASSWORD = "Xk2rIW96T8ag95bsyV4q8HsnvWg4tZXL"
+DEFAULT_USE_SSL = False
+BOOLEAN_TRUE = {"1", "true", "yes", "on"}
+
+# Queue names
+QUEUE_QUEUED = "requests:queued:"
+QUEUE_PROCESSING = "requests:processing:"
+QUEUE_COMPLETED = "requests:completed:"
+QUEUE_FAILED = "requests:failed:"
+METRICS_KEY = "requests:metrics:"
+
+
+def _as_bool(value: Optional[str], default: bool = False) -> bool:
+    if value is None:
+        return default
+    return value.strip().lower() in BOOLEAN_TRUE
+
+
+def _looks_like_tls_error(error: Exception) -> bool:
+    msg = str(error).lower()
+    return any(
+        token in msg
+        for token in (
+            "wrong version number",
+            "ssl routines",
+            "unknown protocol",
+            "handshake failure",
+            "tls",
+        )
+    )
+
+
+def _resolve_ssl_cert_reqs(setting: Optional[str]) -> int:
+    value = (setting or "").strip().lower()
+    if value in {"none", "false", "0", "off"}:
+        return ssl.CERT_NONE
+    if value in {"optional", "request"}:
+        return ssl.CERT_OPTIONAL
+    return ssl.CERT_REQUIRED
+
 
 class RedisCleanup:
-    def __init__(self, host='redis-cache', port=6379, db=0):
-        self.host = host
-        self.port = port
-        self.db = db
-        self.client = None
+    def __init__(self, host: Optional[str] = None, port: Optional[int] = None, db: Optional[int] = None):
+        self.host = host or os.getenv("REDIS_HOST", DEFAULT_REDIS_HOST)
+        self.port = int(port if port is not None else os.getenv("REDIS_PORT", DEFAULT_REDIS_PORT))
+        self.db = int(db if db is not None else os.getenv("REDIS_DB", 0))
+        self.username = os.getenv("REDIS_USER", DEFAULT_REDIS_USER)
+        self.password = os.getenv("REDIS_PASSWORD", DEFAULT_REDIS_PASSWORD)
+        self.use_ssl = _as_bool(os.getenv("REDIS_USE_SSL"), DEFAULT_USE_SSL)
+        self.ssl_cert_reqs = os.getenv("REDIS_SSL_CERT_REQS", "none")
+        self.client: Optional[redis.Redis] = None
         self.connect()
-    
-    def connect(self):
-        """Connect to Redis server"""
-        try:
-            self.client = redis.Redis(
-                host=self.host,
-                port=self.port,
-                db=self.db,
-                decode_responses=True,
-                socket_connect_timeout=10,
-                socket_timeout=10
-            )
-            self.client.ping()
-            print(f"✅ Connected to Redis at {self.host}:{self.port}")
-            return True
-        except Exception as e:
-            print(f"❌ Failed to connect to Redis: {e}")
-            return False
-    
-    def get_all_scanner_keys(self) -> Dict[str, List[str]]:
-        """Get all scanner-related keys organized by type"""
-        if not self.client:
-            return {}
-        
-        key_patterns = {
-            'pending_requests': 'request:pending:*',
-            'processing_requests': 'request:processing:*',
-            'completed_requests': 'request:completed:*',
-            'recent_completions': 'completions:recent',
-            'user_sessions': 'session:*',
-            'system_metrics': 'metrics:*',
-            'cache_data': 'cache:*'
+
+    def _connection_kwargs(self, force_ssl: Optional[bool] = None) -> Dict[str, Any]:
+        use_ssl = self.use_ssl if force_ssl is None else force_ssl
+        kwargs: Dict[str, Any] = {
+            "host": self.host,
+            "port": self.port,
+            "db": self.db,
+            "decode_responses": True,
+            "socket_connect_timeout": 10,
+            "socket_timeout": 10,
         }
-        
-        all_keys = {}
-        for category, pattern in key_patterns.items():
-            keys = self.client.keys(pattern)
-            all_keys[category] = keys
-        
-        return all_keys
-    
-    def show_current_data_summary(self):
-        """Show summary of current data before cleaning"""
-        print("\n" + "="*80)
-        print("📊 CURRENT REDIS DATA SUMMARY")
-        print("="*80)
-        
-        all_keys = self.get_all_scanner_keys()
-        total_keys = 0
-        
-        for category, keys in all_keys.items():
-            count = len(keys)
-            total_keys += count
-            status_icon = "📋" if count > 0 else "📪"
-            print(f"{status_icon} {category.replace('_', ' ').title()}: {count} keys")
-            
-            # Show first few keys as examples
-            if keys and count <= 3:
-                for key in keys:
-                    print(f"   └── {key}")
-            elif keys and count > 3:
-                for key in keys[:2]:
-                    print(f"   ├── {key}")
-                print(f"   └── ... and {count-2} more")
-        
-        print(f"\n📊 Total Scanner Keys: {total_keys}")
-        
-        # Show Redis memory usage
+        if self.username:
+            kwargs["username"] = self.username
+        if self.password:
+            kwargs["password"] = self.password
+        if use_ssl:
+            kwargs["ssl"] = True
+            kwargs["ssl_cert_reqs"] = _resolve_ssl_cert_reqs(self.ssl_cert_reqs)
+        return kwargs
+
+    def connect(self) -> bool:
+        attempt_use_ssl = self.use_ssl
+        allow_fallback = attempt_use_ssl
         try:
-            info = self.client.info()
-            memory_used = info.get('used_memory_human', 'N/A')
-            total_keys_redis = info.get('db0', {}).get('keys', 0)
-            print(f"💾 Memory Usage: {memory_used}")
-            print(f"🔑 Total Redis Keys: {total_keys_redis}")
-        except:
-            pass
-    
-    def clean_by_category(self, categories: List[str] = None):
-        """Clean specific categories or all if none specified"""
+            self.client = redis.Redis(**self._connection_kwargs(attempt_use_ssl))
+            self.client.ping()
+            self.use_ssl = attempt_use_ssl
+            print(
+                f"✅ Connected to Redis at {self.host}:{self.port} (db={self.db}, ssl={self.use_ssl})"
+            )
+            return True
+        except Exception as exc:
+            if attempt_use_ssl and allow_fallback and _looks_like_tls_error(exc):
+                print("⚠️  TLS handshake failed, retrying without TLS...")
+                try:
+                    self.client = redis.Redis(**self._connection_kwargs(False))
+                    self.client.ping()
+                    self.use_ssl = False
+                    print(
+                        f"✅ Connected to Redis at {self.host}:{self.port} (db={self.db}, ssl=False)"
+                    )
+                    return True
+                except Exception as plain_exc:
+                    print(f"❌ Failed to connect without TLS: {plain_exc}")
+            print(f"❌ Failed to connect to Redis: {exc}")
+            self.client = None
+            return False
+
+    def show_current_data_summary(self):
         if not self.client:
             print("❌ Not connected to Redis")
             return
         
-        all_keys = self.get_all_scanner_keys()
+        print("\n" + "=" * 80)
+        print("📊 CURRENT REDIS DATA SUMMARY")
+        print("=" * 80)
         
-        if categories is None:
-            categories = list(all_keys.keys())
+        queues = [
+            ("Queued Requests", QUEUE_QUEUED),
+            ("Processing Requests", QUEUE_PROCESSING),
+            ("Completed Requests", QUEUE_COMPLETED),
+            ("Failed Requests", QUEUE_FAILED),
+        ]
+        
+        total = 0
+        for name, queue in queues:
+            count = self.client.llen(queue)
+            total += count
+            icon = "📋" if count else "📪"
+            print(f"{icon} {name}: {count} items")
+        
+        # Metrics
+        if self.client.exists(METRICS_KEY):
+            print(f"📈 Metrics: present")
+        else:
+            print(f"📈 Metrics: empty")
+        
+        print(f"\n📊 Total items in queues: {total}")
+        
+        try:
+            info = self.client.info()
+            print(f"💾 Memory Usage: {info.get('used_memory_human', 'N/A')}")
+        except Exception:
+            pass
+
+    def clean_queue(self, queue_name: str) -> int:
+        if not self.client:
+            return 0
+        count = self.client.llen(queue_name)
+        if count > 0:
+            self.client.delete(queue_name)
+            print(f"  ✓ Cleared {count} items from '{queue_name}'")
+        else:
+            print(f"  📪 '{queue_name}' is already empty")
+        return count
+
+    def clean_all(self):
+        if not self.client:
+            print("❌ Not connected to Redis. Aborting cleanup.")
+            return False
+        
+        self.show_current_data_summary()
+        
+        print("\n⚠️  WARNING: This will delete ALL scanner data from Redis!")
+        if input("Are you sure you want to continue? (yes/no): ").lower() != "yes":
+            print("❌ Cleanup cancelled")
+            return False
+        
+        print("\n🧹 CLEANING REDIS DATA")
+        print("=" * 50)
         
         total_deleted = 0
+        for queue in [QUEUE_QUEUED, QUEUE_PROCESSING, QUEUE_COMPLETED, QUEUE_FAILED]:
+            total_deleted += self.clean_queue(queue)
         
-        print(f"\n🧹 CLEANING REDIS DATA")
-        print("="*50)
+        # Clean metrics
+        if self.client.exists(METRICS_KEY):
+            self.client.delete(METRICS_KEY)
+            print(f"  ✓ Cleared metrics")
         
-        for category in categories:
-            if category not in all_keys:
-                print(f"⚠️ Category '{category}' not found")
-                continue
-                
-            keys = all_keys[category]
-            if not keys:
-                print(f"📪 {category}: No keys to delete")
-                continue
-            
-            deleted_count = 0
-            for key in keys:
-                try:
-                    result = self.client.delete(key)
-                    if result:
-                        deleted_count += 1
-                except Exception as e:
-                    print(f"❌ Failed to delete {key}: {e}")
-            
-            total_deleted += deleted_count
-            status_icon = "✅" if deleted_count > 0 else "📪"
-            print(f"{status_icon} {category}: Deleted {deleted_count}/{len(keys)} keys")
-        
-        print(f"\n✅ Total keys deleted: {total_deleted}")
-        return total_deleted
-    
-    def clean_all(self):
-        """Clean all scanner-related data"""
+        print(f"\n✅ Cleanup complete! Deleted {total_deleted} items.")
         self.show_current_data_summary()
+        return True
+
+    def clean_specific(self, queue_type: str):
+        if not self.client:
+            print("❌ Not connected to Redis. Aborting cleanup.")
+            return False
         
-        print(f"\n⚠️  WARNING: This will delete ALL scanner data from Redis!")
-        response = input("Are you sure you want to continue? (yes/no): ").lower()
+        queue_map = {
+            "queued": QUEUE_QUEUED,
+            "processing": QUEUE_PROCESSING,
+            "completed": QUEUE_COMPLETED,
+            "failed": QUEUE_FAILED,
+        }
         
-        if response != 'yes':
+        if queue_type not in queue_map:
+            print(f"❌ Invalid queue type: {queue_type}")
+            print(f"Available: {', '.join(queue_map.keys())}")
+            return False
+        
+        queue_name = queue_map[queue_type]
+        count = self.client.llen(queue_name)
+        
+        print(f"\n⚠️  WARNING: This will delete {count} items from '{queue_name}'!")
+        if input(f"Delete all {queue_type} requests? (yes/no): ").lower() != "yes":
             print("❌ Cleanup cancelled")
             return False
         
-        deleted = self.clean_by_category()
-        
-        if deleted > 0:
-            print(f"\n🎉 Successfully cleaned Redis database!")
-            print(f"📊 Deleted {deleted} keys")
-            
-            # Show final state
-            print(f"\n📋 FINAL STATE:")
-            self.show_current_data_summary()
-        else:
-            print("📪 No data found to clean")
-        
+        deleted = self.clean_queue(queue_name)
+        print(f"✅ Deleted {deleted} items")
         return True
-    
-    def clean_specific(self, category: str):
-        """Clean specific category only"""
-        self.show_current_data_summary()
-        
-        print(f"\n⚠️  WARNING: This will delete all '{category}' data!")
-        response = input(f"Delete all {category}? (yes/no): ").lower()
-        
-        if response != 'yes':
-            print("❌ Cleanup cancelled")
-            return False
-        
-        deleted = self.clean_by_category([category])
-        print(f"✅ Cleaned {category}: {deleted} keys deleted")
-        return True
+
 
 def main():
     print("🧹 Redis Database Cleaner")
-    print("="*50)
-    
-    # Check if running in Docker container
-    import os
-    if os.path.exists('/.dockerenv'):
-        redis_host = 'redis-cache'
-        print("🐳 Running in Docker container")
-    else:
-        redis_host = 'localhost'
-        print("💻 Running on host machine")
-    
-    cleaner = RedisCleanup(host=redis_host)
-    
+    print("=" * 50)
+    cleaner = RedisCleanup()
     if not cleaner.client:
         print("❌ Cannot connect to Redis. Exiting.")
         sys.exit(1)
     
     if len(sys.argv) > 1:
-        category = sys.argv[1]
-        available_categories = [
-            'pending_requests', 'processing_requests', 'completed_requests',
-            'recent_completions', 'user_sessions', 'system_metrics', 'cache_data'
-        ]
+        queue_type = sys.argv[1].lower()
+        allowed = ["queued", "processing", "completed", "failed"]
         
-        if category == 'list':
-            print(f"\nAvailable categories:")
-            for cat in available_categories:
-                print(f"  - {cat}")
+        if queue_type == "list":
+            print("\nAvailable queue types:")
+            for item in allowed:
+                print(f"  - {item}")
             return
-        elif category in available_categories:
-            cleaner.clean_specific(category)
+        
+        if queue_type in allowed:
+            cleaner.clean_specific(queue_type)
         else:
-            print(f"❌ Invalid category: {category}")
-            print(f"Available: {', '.join(available_categories)}")
-            print(f"Use 'list' to see all categories")
+            print(f"❌ Invalid queue type: {queue_type}")
+            print(f"Available: {', '.join(allowed)}")
+            print("Use 'list' to see all queue types.")
     else:
-        # Interactive mode
         cleaner.clean_all()
+
 
 if __name__ == "__main__":
     main()

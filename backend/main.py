@@ -5,14 +5,16 @@ app = FastAPI()
 
 @app.post("/scan")
 def scan(data: dict):
-
     scan_type = data.get("scan_type")
-    if not scan_type:
-        return {"status": "error", "error": "scan_type missing"}
+    target = data.get("target")
 
-    try:
-        scanner = ScannerFactory.get_scanner(scan_type)
-        return scanner.run(data)
+    if not scan_type or not target:
+        return {"status": "error", "error": "scan_type or target missing"}
 
-    except Exception as e:
-        return {"status": "error", "error": str(e)}
+    scanner = ScannerFactory.get_service(scan_type)
+
+    # ✅ DIRECT CALL
+    return scanner.scan(
+        target=target,
+        scan_type=scan_type
+    )
