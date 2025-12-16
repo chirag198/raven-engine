@@ -1,0 +1,43 @@
+// For development
+
+
+# First time setup (builds images)
+./dev.sh rebuild
+
+# Daily development (instant!)
+./dev.sh start
+
+# Code changes are live - no rebuild needed!
+# Just edit files in:
+# - backend/app.py
+# - backend/scanners/
+# - frontend/www/
+# - target/www/
+
+# View logs
+./dev.sh logs
+
+# Stop when done
+./dev.sh stop
+
+
+//for production
+# Build and deploy
+docker-compose build --no-cache
+docker-compose up -d
+
+
+docker system prune -f : to clean everythingcls
+
+
+
+
+
+
+
+
+
+
+
+
+//post redis

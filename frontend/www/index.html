@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Raven Scanner | Security Assessment Platform</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- Navigation Bar -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">
+                <img src="https://cdn-icons-png.flaticon.com/512/5024/5024150.png" alt="Raven Scanner Logo" class="logo">
+                <span class="brand-text">RAVEN SCANNER</span>
+            </div>
+            <div class="nav-status">
+                <span class="status-indicator"></span>
+                <span class="status-text">System Operational</span>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <div class="main-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h3>Scanner Modules</h3>
+                <div class="divider"></div>
+            </div>
+            <ul class="scanner-list">
+                <li class="scanner-item active" data-scanner="nmap">
+                    <div class="scanner-icon">[ N ]</div>
+                    <span>Nmap Scan</span>
+                </li>
+                <li class="scanner-item" data-scanner="nikto">
+                    <div class="scanner-icon">[ W ]</div>
+                    <span>Nikto Scanner</span>
+                </li>
+                <li class="scanner-item" data-scanner="sqlmap">
+                    <div class="scanner-icon">[ S ]</div>
+                    <span>SQLMap Scanner</span>
+                </li>
+                <li class="scanner-item" data-scanner="xss">
+                    <div class="scanner-icon">[ X ]</div>
+                    <span>XSS Tester</span>
+                </li>
+                <li class="scanner-item" data-scanner="directory">
+                    <div class="scanner-icon">[ D ]</div>
+                    <span>Directory Scanner</span>
+                </li>
+                <li class="scanner-item" data-scanner="header">
+                    <div class="scanner-icon">[ H ]</div>
+                    <span>Header Checker</span>
+                </li>
+                <li class="scanner-item" data-scanner="source">
+                    <div class="scanner-icon">[ C ]</div>
+                    <span>Source Analyzer</span>
+                </li>
+                <li class="scanner-item" data-scanner="config">
+                    <div class="scanner-icon">[ F ]</div>
+                    <span>Config Checker</span>
+                </li>
+            </ul>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="content-area">
+            <!-- Nmap Scanner -->
+            <div class="scanner-panel active" id="nmap-panel">
+                <div class="panel-header">
+                    <h2>Network Mapper - Port Scanner</h2>
+                    <p class="panel-description">Advanced port scanning and network discovery using Nmap</p>
+                </div>
+
+                <div class="input-section">
+                    <div class="input-group">
+                        <label for="nmap-target">Target Host</label>
+                        <input type="text" id="nmap-target" placeholder="192.168.1.1 or example.com" class="input-field">
+                    </div>
+                    <div class="input-group">
+                        <label for="nmap-scan-type">Scan Type</label>
+                        <select id="nmap-scan-type" class="select-field">
+                            <option value="quick">Quick Scan (-F)</option>
+                            <option value="full">Full Port Scan (-p-)</option>
+                            <option value="vuln">Vulnerability Scan (-sV -sC)</option>
+                        </select>
+                    </div>
+                    <button class="scan-button" onclick="runScan('nmap')">
+                        <span class="button-icon">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class="progress-section hidden" id="nmap-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Scanning in progress...</p>
+                </div>
+
+                <div class="results-section">
+                    <div class="results-header">
+                        <span>Scan Results</span>
+                        <button class="clear-button" onclick="clearResults('nmap')">Clear</button>
+                    </div>
+                    <div class="console-output" id="nmap-output">
+                        <span class="console-prompt">[READY]</span> Awaiting scan execution...
+                    </div>
+                    <div class="table-container hidden" id="nmap-table-container">
+                        <table class="results-table" id="nmap-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="nmap-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Nikto Scanner -->
+            <div class="scanner-panel" id="nikto-panel">
+                <div class="panel-header">
+                    <h2>Nikto - Web Vulnerability Scanner</h2>
+                    <p class="panel-description">Comprehensive web server and application vulnerability assessment</p>
+                </div>
+
+                <div class="input-section">
+                    <div class="input-group">
+                        <label for="nikto-target">Target URL</label>
+                        <input type="text" id="nikto-target" placeholder="http://target:80" class="input-field">
+                    </div>
+                    <button class="scan-button" onclick="runScan('nikto')">
+                        <span class="button-icon">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class="progress-section hidden" id="nikto-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Analyzing web vulnerabilities...</p>
+                </div>
+
+                <div class="results-section">
+                    <div class="results-header">
+                        <span>Scan Results</span>
+                        <button class="clear-button" onclick="clearResults('nikto')">Clear</button>
+                    </div>
+                    <div class="console-output" id="nikto-output">
+                        <span class="console-prompt">[READY]</span> Awaiting scan execution...
+                    </div>
+                    <div class="table-container hidden" id="nikto-table-container">
+                        <table class="results-table" id="nikto-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="nikto-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SQLMap Scanner -->
+            <div class="scanner-panel" id="sqlmap-panel">
+                <div class="panel-header">
+                    <h2>SQLMap - SQL Injection Detector</h2>
+                    <p class="panel-description">Automated SQL injection vulnerability detection and exploitation</p>
+                </div>
+
+                <div class="input-section">
+                    <div class="input-group">
+                        <label for="sqlmap-target">Target URL</label>
+                        <input type="text" id="sqlmap-target" placeholder="http://target:80/sqli.php?id=1" class="input-field">
+                    </div>
+                    <div class="input-group">
+                        <label for="sqlmap-urls">Test Paths (comma-separated)</label>
+                        <input type="text" id="sqlmap-urls" placeholder="/login.php, /search.php" class="input-field">
+                    </div>
+                    <button class="scan-button" onclick="runScan('sqlmap')">
+                        <span class="button-icon">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class="progress-section hidden" id="sqlmap-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Testing SQL injection points...</p>
+                </div>
+
+                <div class="results-section">
+                    <div class="results-header">
+                        <span>Scan Results</span>
+                        <button class="clear-button" onclick="clearResults('sqlmap')">Clear</button>
+                    </div>
+                    <div class="console-output" id="sqlmap-output">
+                        <span class="console-prompt">[READY]</span> Awaiting scan execution...
+                    </div>
+                    <div class="table-container hidden" id="sqlmap-table-container">
+                        <table class="results-table" id="sqlmap-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sqlmap-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- XSS Tester -->
+            <div class="scanner-panel" id="xss-panel">
+                <div class="panel-header">
+                    <h2>XSS Tester - Cross-Site Scripting Detector</h2>
+                    <p class="panel-description">Reflected and stored XSS vulnerability identification</p>
+                </div>
+
+                <div class="input-section">
+                    <div class="input-group">
+                        <label for="xss-target">Target URL</label>
+                        <input type="text" id="xss-target" placeholder="http://target:80" class="input-field">
+                    </div>
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="xss-forms" checked>
+                        <label for="xss-forms">Test Form Inputs</label>
+                    </div>
+                    <button class="scan-button" onclick="runScan('xss')">
+                        <span class="button-icon">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class="progress-section hidden" id="xss-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Testing XSS vectors...</p>
+                </div>
+
+                <div class="results-section">
+                    <div class="results-header">
+                        <span>Scan Results</span>
+                        <button class="clear-button" onclick="clearResults('xss')">Clear</button>
+                    </div>
+                    <div class="console-output" id="xss-output">
+                        <span class="console-prompt">[READY]</span> Awaiting scan execution...
+                    </div>
+                    <div class="table-container hidden" id="xss-table-container">
+                        <table class="results-table" id="xss-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="xss-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Directory Scanner -->
+            <div class="scanner-panel" id="directory-panel">
+                <div class="panel-header">
+                    <h2>Directory Scanner - Path Enumeration</h2>
+                    <p class="panel-description">Discover hidden directories and files on target web servers</p>
+                </div>
+
+                <div class="input-section">
+                    <div class="input-group">
+                        <label for="directory-target">Target URL</label>
+                        <input type="text" id="directory-target" placeholder="http://target:80" class="input-field">
+                    </div>
+                    <div class="input-group">
+                        <label for="directory-wordlist">Wordlist</label>
+                        <select id="directory-wordlist" class="select-field">
+                            <option value="common">Common Paths</option>
+                            <option value="medium">Medium (Extended)</option>
+                            <option value="large">Large (Comprehensive)</option>
+                        </select>
+                    </div>
+                    <button class="scan-button" onclick="runScan('directory')">
+                        <span class="button-icon">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class="progress-section hidden" id="directory-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Enumerating directories...</p>
+                </div>
+
+                <div class="results-section">
+                    <div class="results-header">
+                        <span>Scan Results</span>
+                        <button class="clear-button" onclick="clearResults('directory')">Clear</button>
+                    </div>
+                    <div class="console-output" id="directory-output">
+                        <span class="console-prompt">[READY]</span> Awaiting scan execution...
+                    </div>
+                    <div class="table-container hidden" id="directory-table-container">
+                        <table class="results-table" id="directory-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="directory-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Header Checker -->
+            <div class="scanner-panel" id="header-panel">
+                <div class="panel-header">
+                    <h2>Security Header Checker</h2>
+                    <p class="panel-description">Analyze HTTP security headers and identify misconfigurations</p>
+                </div>
+
+                <div class="input-section">
+                    <div class="input-group">
+                        <label for="header-target">Target URL</label>
+                        <input type="text" id="header-target" placeholder="http://target:80" class="input-field">
+                    </div>
+                    <button class="scan-button" onclick="runScan('header')">
+                        <span class="button-icon">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class="progress-section hidden" id="header-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Analyzing security headers...</p>
+                </div>
+
+                <div class="results-section">
+                    <div class="results-header">
+                        <span>Scan Results</span>
+                        <button class="clear-button" onclick="clearResults('header')">Clear</button>
+                    </div>
+                    <div class="console-output" id="header-output">
+                        <span class="console-prompt">[READY]</span> Awaiting scan execution...
+                    </div>
+                    <div class="table-container hidden" id="header-table-container">
+                        <table class="results-table" id="header-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="header-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Source Analyzer -->
+            <div class="scanner-panel" id="source-panel">
+                <div class="panel-header">
+                    <h2>Source Code Analyzer</h2>
+                    <p class="panel-description">Extract sensitive information from HTML source code</p>
+                </div>
+
+                <div class="input-section">
+                    <div class="input-group">
+                        <label for="source-target">Target URL</label>
+                        <input type="text" id="source-target" placeholder="http://target:80" class="input-field">
+                    </div>
+                    <button class="scan-button" onclick="runScan('source')">
+                        <span class="button-icon">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class="progress-section hidden" id="source-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Analyzing source code...</p>
+                </div>
+
+                <div class="results-section">
+                    <div class="results-header">
+                        <span>Scan Results</span>
+                        <button class="clear-button" onclick="clearResults('source')">Clear</button>
+                    </div>
+                    <div class="console-output" id="source-output">
+                        <span class="console-prompt">[READY]</span> Awaiting scan execution...
+                    </div>
+                    <div class="table-container hidden" id="source-table-container">
+                        <table class="results-table" id="source-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="source-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Config Checker -->
+            <div class="scanner-panel" id="config-panel">
+                <div class="panel-header">
+                    <h2>Configuration File Checker</h2>
+                    <p class="panel-description">Detect exposed configuration files and sensitive data</p>
+                </div>
+
+                <div class="input-section">
+                    <div class="input-group">
+                        <label for="config-target">Target URL</label>
+                        <input type="text" id="config-target" placeholder="http://target:80" class="input-field">
+                    </div>
+                    <div class="input-group">
+                        <label for="config-files">Custom Files (comma-separated, optional)</label>
+                        <input type="text" id="config-files" placeholder=".env, config.php, wp-config.php" class="input-field">
+                    </div>
+                    <button class="scan-button" onclick="runScan('config')">
+                        <span class="button-icon">▶</span>
+                        <span>Execute Scan</span>
+                    </button>
+                </div>
+
+                <div class="progress-section hidden" id="config-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Checking configuration files...</p>
+                </div>
+
+                <div class="results-section">
+                    <div class="results-header">
+                        <span>Scan Results</span>
+                        <button class="clear-button" onclick="clearResults('config')">Clear</button>
+                    </div>
+                    <div class="console-output" id="config-output">
+                        <span class="console-prompt">[READY]</span> Awaiting scan execution...
+                    </div>
+                    <div class="table-container hidden" id="config-table-container">
+                        <table class="results-table" id="config-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Vulnerability</th>
+                                    <th>Severity</th>
+                                    <th>Location</th>
+                                    <th>Description</th>
+                                    <th>Recommendation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="config-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+        <!-- <footer> Made with 🧑‍💻 and patience</footer> -->
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

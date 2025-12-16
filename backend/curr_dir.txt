@@ -1,0 +1,1386 @@
+=== File Contents ===
+
+.dockerignore="__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.coverage
+.pytest_cache/
+.git
+.gitignore
+README.md
+.dockerignore"
+
+app.py="from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import List, Optional
+import logging
+
+
+from scanners.factory import ScannerFactory
+
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+app = FastAPI(title=\"BlackFlag Security Scanner API\")
+
+
+app.add_middleware(
+CORSMiddleware,
+allow_origins=[\"*\"],
+allow_credentials=True,
+allow_methods=[\"*\"],
+allow_headers=[\"*\"],
+)
+
+# ========== REQUEST/RESPONSE MODELS ==========
+class ScanRequest(BaseModel):
+    target: str
+    scan_type: str = \"quick\"
+
+
+class WebScanRequest(BaseModel):
+    target: str
+
+
+class SQLInjectionRequest(BaseModel):
+    target: str
+    test_urls: Optional[List[str]] = None
+
+
+class XSSTestRequest(BaseModel):
+    target: str
+    test_forms: bool = True
+
+
+class DirectoryScanRequest(BaseModel):
+    target: str
+    wordlist: str = \"common\"
+
+
+class ConfigExposureRequest(BaseModel):
+    target: str
+    files: Optional[List[str]] = None
+
+
+class VulnerabilityResponse(BaseModel):
+    status: str
+    target: str
+    vulnerabilities: Optional[List[dict]] = []
+    results: Optional[dict] = None
+
+
+
+@app.get(\"/\")
+def root():
+    return {
+    \"status\": \"operational\",
+    \"service\": \"BlackFlag Backend v2\",
+    \"container\": \"backendv2\",
+    \"tools\": [\"nmap\", \"nikto\", \"sqlmap\", \"dirb\"]
+    }
+
+
+@app.post(\"/api/scan\")
+def scan_nmap(request: ScanRequest):
+    \"\"\"System scan via SystemScannerService.
+
+
+    Accepts `scan_type` values: \"quick\", \"full\", \"vuln\" (default quick).
+    \"\"\"
+    logger.info(f\"Request system scan: {request.target} ({request.scan_type})\")
+
+
+    service = ScannerFactory.get_service(\"system\")
+    try:
+        result = service.scan(request.target, scan_type=request.scan_type)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post(\"/api/web-vuln-scan\", response_model=VulnerabilityResponse)
+def web_vulnerability_scan(request: WebScanRequest):
+    service = ScannerFactory.get_service(\"web\")
+
+
+    try:
+        result = service.scan(request.target)
+        # normalize to VulnerabilityResponse shape if possible
+        return {
+        \"status\": result.get(\"status\", \"success\"),
+        \"target\": result.get(\"target\", request.target),
+        \"vulnerabilities\": result.get(\"vulnerabilities\", []),
+        \"results\": result.get(\"results\")
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))"
+
+Dockerfile="FROM debian:bookworm-slim
+FROM debian:bookworm-slim
+
+# ========================================
+# SYSTEM PACKAGES
+# ========================================
+RUN apt-get update && \
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      python3 python3-pip python3-venv \
+      curl ca-certificates procps \
+      nmap sqlmap dirb \
+      git perl \
+      build-essential \
+      libnet-ssleay-perl libio-socket-ssl-perl liblwp-protocol-https-perl \
+      && apt-get clean \
+      && rm -rf /var/lib/apt/lists/*
+
+# ========================================
+# INSTALL GOLANG
+# ========================================
+RUN curl -OL https://golang.org/dl/go1.22.0.linux-amd64.tar.gz && \
+    tar -C /usr/local -xzf go1.22.0.linux-amd64.tar.gz && \
+    rm go1.22.0.linux-amd64.tar.gz
+ENV PATH=\"/usr/local/go/bin:${PATH}\"
+
+# ========================================
+# INSTALL NIKTO (from GitHub)
+# ========================================
+RUN git clone https://github.com/sullo/nikto /opt/nikto
+ENV PATH=\"/opt/nikto:${PATH}\"
+
+# ========================================
+# PYTHON ENV
+# ========================================
+RUN python3 -m venv /opt/venv && \
+    /opt/venv/bin/pip install --upgrade pip
+COPY requirements.txt /tmp/requirements.txt
+RUN /opt/venv/bin/pip install -r /tmp/requirements.txt
+ENV PATH=\"/opt/venv/bin:${PATH}\"
+
+# ========================================
+# APPLICATION FILES (PY + GO)
+# ========================================
+WORKDIR /app
+
+COPY . .
+
+# ========================================
+# BUILD GOLANG SERVICE
+# ========================================
+RUN cd go_middleware && go build -o /app/middleware
+
+
+# ========================================
+# START SCRIPT
+# ========================================
+RUN echo '#!/bin/bash\n\
+/opt/venv/bin/uvicorn app:app --host 0.0.0.0 --port 8000 &\n\
+echo \"Python scanner started on port 8000\"\n\
+sleep 2\n\
+echo \"Starting Go middleware on port 5000\"\n\
+/app/middleware\n\
+' > /start.sh && chmod +x /start.sh
+
+EXPOSE 5000
+EXPOSE 8000
+
+CMD [\"/start.sh\"]
+"
+
+main.py="from fastapi import FastAPI
+from scanners.factory import ScannerFactory
+
+app = FastAPI()
+
+@app.post(\"/scan\")
+def scan(data: dict):
+
+    scan_type = data.get(\"scan_type\")
+    if not scan_type:
+        return {\"status\": \"error\", \"error\": \"scan_type missing\"}
+
+    try:
+        scanner = ScannerFactory.get_scanner(scan_type)
+        return scanner.run(data)
+
+    except Exception as e:
+        return {\"status\": \"error\", \"error\": str(e)}
+"
+
+requirements.txt="fastapi==0.104.1
+uvicorn==0.24.0
+requests==2.31.0
+beautifulsoup4==4.12.2"
+
+go_middleware\go.mod="module go-middleware
+
+go 1.22
+"
+
+go_middleware\main.go="package main
+
+import (
+	\"bytes\"
+	\"encoding/json\"
+	\"fmt\"
+	\"io\"
+	\"log\"
+	\"net/http\"
+)
+
+// =============================
+// Request / Response Structures
+// =============================
+
+type ScanRequest struct {
+	UserID    string      `json:\"userId\"`
+	AuthToken string      `json:\"authToken\"`
+	ScanType  string      `json:\"scanType\"`
+	Status    string      `json:\"status\"`
+	Target    string      `json:\"target\"`
+	ExtraData interface{} `json:\"extraData,omitempty\"`
+}
+
+type PythonScanResponse map[string]interface{}
+
+// =============================
+// MAIN ENTRY
+// =============================
+func main() {
+	http.HandleFunc(\"/scan\", scanHandler)
+
+	log.Println(\"Go middleware service running on :5000\")
+	log.Fatal(http.ListenAndServe(\":5000\", nil))
+}
+
+// =============================
+// SCAN HANDLER
+// =============================
+func scanHandler(w http.ResponseWriter, r *http.Request) {
+
+	if r.Method != http.MethodPost {
+		http.Error(w, \"Invalid method\", http.StatusMethodNotAllowed)
+		return
+	}
+
+	// Parse request body
+	var req ScanRequest
+	body, _ := io.ReadAll(r.Body)
+
+	if err := json.Unmarshal(body, &req); err != nil {
+		http.Error(w, \"Invalid JSON\", http.StatusBadRequest)
+		return
+	}
+
+	// Auth check
+	if !validateToken(req.AuthToken) {
+		http.Error(w, \"Unauthorized: invalid auth token\", http.StatusUnauthorized)
+		return
+	}
+
+	// Choose Python API endpoint
+	var pythonURL string
+	pythonReq := map[string]interface{}{
+		\"scan_type\": req.ScanType,
+		\"target\":    req.Target,
+	}
+
+	switch req.ScanType {
+
+	case \"system-quick\":
+		pythonURL = \"http://backendv2:8000/api/scan\"
+		pythonReq[\"scan_type\"] = \"quick\"
+
+	case \"system-full\":
+		pythonURL = \"http://backendv2:8000/api/scan\"
+		pythonReq[\"scan_type\"] = \"full\"
+
+	case \"system-vuln\":
+		pythonURL = \"http://backendv2:8000/api/scan\"
+		pythonReq[\"scan_type\"] = \"vuln\"
+
+	case \"web\":
+		pythonURL = \"http://backendv2:8000/api/web-vuln-scan\"
+
+	default:
+		http.Error(w, \"Invalid scanType\", http.StatusBadRequest)
+		return
+	}
+
+	// Call Python
+	result, err := sendToPython(pythonURL, pythonReq)
+	if err != nil {
+		http.Error(w, fmt.Sprintf(\"Python error: %s\", err.Error()), http.StatusInternalServerError)
+		return
+	}
+
+	// Format output cleanly
+	clean := buildCleanResponse(req, result)
+
+	w.Header().Set(\"Content-Type\", \"application/json\")
+	json.NewEncoder(w).Encode(clean)
+}
+
+// =============================
+// Build Clean, Unified Output
+// =============================
+func buildCleanResponse(input ScanRequest, pythonResp PythonScanResponse) map[string]interface{} {
+
+	clean := make(map[string]interface{})
+	clean[\"status\"] = \"done\"
+	clean[\"target\"] = input.Target
+	clean[\"scanType\"] = input.ScanType
+
+	// ===============================================
+	// CASE 1 — SYSTEM SCAN (Simple response)
+	// ===============================================
+	// Expected:
+	// { \"status\": \"success\", \"target\": \"...\", \"results\": \"raw text\" }
+	// ===============================================
+	if rawResults, ok := pythonResp[\"results\"].(string); ok {
+		clean[\"scanner_results\"] = map[string]interface{}{
+			\"nmap\": rawResults,
+		}
+		clean[\"vulnerabilities\"] = []interface{}{}
+		clean[\"summary\"] = map[string]int{
+			\"critical\": 0,
+			\"high\":     0,
+			\"medium\":   0,
+			\"low\":      0,
+			\"info\":     0,
+			\"total\":    0,
+		}
+		return clean
+	}
+
+	// ===============================================
+	// CASE 2 — WEB SCAN (Nested structure)
+	// ===============================================
+	// Expected:
+	// { \"results\": { \"nikto\": {...}, \"xss\": {...}, ... } }
+	// ===============================================
+	resultsMap, ok := pythonResp[\"results\"].(map[string]interface{})
+	if !ok {
+		clean[\"error\"] = \"Invalid Python response format (no results block)\"
+		return clean
+	}
+
+	clean[\"scanner_results\"] = resultsMap
+
+	// Merge vulnerabilities across tools
+	allVulns := []map[string]interface{}{}
+	for _, toolResult := range resultsMap {
+		r, ok := toolResult.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		vlist, ok := r[\"vulnerabilities\"].([]interface{})
+		if !ok {
+			continue
+		}
+		for _, v := range vlist {
+			if mv, ok := v.(map[string]interface{}); ok {
+				allVulns = append(allVulns, mv)
+			}
+		}
+	}
+
+	clean[\"vulnerabilities\"] = allVulns
+
+	// Severity summary
+	summary := map[string]int{
+		\"critical\": 0,
+		\"high\":     0,
+		\"medium\":   0,
+		\"low\":      0,
+		\"info\":     0,
+	}
+
+	for _, v := range allVulns {
+		if sev, ok := v[\"severity\"].(string); ok {
+			if _, exists := summary[sev]; exists {
+				summary[sev]++
+			}
+		}
+	}
+
+	summary[\"total\"] = len(allVulns)
+	clean[\"summary\"] = summary
+
+	return clean
+}
+
+
+// =============================
+// Helper: Send Request to Python
+// =============================
+func sendToPython(url string, data map[string]interface{}) (PythonScanResponse, error) {
+
+	raw, _ := json.Marshal(data)
+	resp, err := http.Post(url, \"application/json\", bytes.NewBuffer(raw))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	respBody, _ := io.ReadAll(resp.Body)
+
+	var parsed PythonScanResponse
+	if err := json.Unmarshal(respBody, &parsed); err != nil {
+		return nil, err
+	}
+
+	return parsed, nil
+}
+
+// =============================
+// Auth Stub
+// =============================
+func validateToken(token string) bool {
+	return token == \"VALID_TOKEN\"
+}
+"
+
+scanners\base.py="class BaseScanner:
+    \"\"\"Base scanner interface.
+
+
+    Concrete scanner services must implement `scan()` and return a
+    serializable Python object (dict/str) describing the results.
+    \"\"\"
+
+
+    def scan(self, target: str, **kwargs):
+        raise NotImplementedError(\"scan() must be implemented by subclasses\")"
+
+scanners\code_service.py="from scanners.base import BaseScanner
+import logging
+
+
+logger = logging.getLogger(__name__)
+
+
+
+
+class CodeScannerService(BaseScanner):
+    \"\"\"Placeholder code scanner service for static code analysis.
+
+
+    Implement your SAST/static-analysis wrapper here. Currently returns a
+    standardized empty response until real analyzers are wired in.
+    \"\"\"
+
+
+    def scan(self, target: str, **kwargs):
+        logger.info(f\"CodeScannerService: analyzing {target}\")
+        # TODO: integrate static analyzers (bandit, semgrep, etc.)
+        return {
+        \"status\": \"success\",
+        \"target\": target,
+        \"vulnerabilities\": [],
+        \"results\": \"No code scanners integrated yet\"
+        }"
+
+scanners\factory.py="from scanners.system_service import SystemScannerService
+from scanners.web_service import WebScannerService
+from scanners.code_service import CodeScannerService
+
+
+
+
+class ScannerFactory:
+    @staticmethod
+    def get_service(kind: str):
+        kind = kind.lower()
+        if kind in (\"system\", \"system-quick\", \"system-full\", \"system-vuln\"):
+            return SystemScannerService()
+        if kind == \"web\":
+            return WebScannerService()
+        if kind == \"code\":
+            return CodeScannerService()
+        raise ValueError(f\"Unknown scanner kind: {kind}\")"
+
+scanners\system_service.py="from typing import Any
+from scanners.base import BaseScanner
+from system_scanners.scanner import run_nmap_scan
+import logging
+
+
+logger = logging.getLogger(__name__)
+
+
+
+
+class SystemScannerService(BaseScanner):
+    \"\"\"High-level service for system (network/host) scanning.
+
+
+    Available scan_type values (string):
+    - \"quick\" : quick/top-ports scan
+    - \"full\" : full portspace (-p-)
+    - \"vuln\" : version + default scripts (-sV -sC)
+
+
+    The service normalizes results into a dict with keys:
+    - status: \"success\" / \"error\"
+    - target
+    - results: raw nmap output (string) or error message
+    \"\"\"
+
+
+    def scan(self, target: str, scan_type: str = \"quick\") -> Any:
+        logger.info(f\"SystemScannerService: scanning {target} (type={scan_type})\")
+
+
+        try:
+            raw = run_nmap_scan(target, scan_type)
+            return {
+            \"status\": \"success\",
+            \"target\": target,
+            \"results\": raw
+            }
+        except Exception as e:
+            logger.exception(\"System scan error\")
+            return {
+            \"status\": \"error\",
+            \"target\": target,
+            \"results\": str(e)
+            }"
+
+scanners\web_service.py="from typing import Any, Dict
+from scanners.base import BaseScanner
+from web_scanners.nikto_scanner import run_nikto_scan
+from web_scanners.sqlmap_scanner import run_sqlmap_scan
+from web_scanners.xss_tester import run_xss_test
+from web_scanners.directory_scanner import run_directory_scan
+from web_scanners.header_checker import check_security_headers
+from web_scanners.source_analyzer import analyze_source_code
+from web_scanners.config_checker import check_config_exposure
+import logging
+
+
+logger = logging.getLogger(__name__)
+class WebScannerService(BaseScanner):
+    \"\"\"Orchestrates web vulnerability scanners and returns unified output.
+
+
+    The service runs the configured web scanners and returns a dict with
+    structured results. It does not raise; it returns per-tool result objects.
+    \"\"\"
+    def scan(self, target: str, **kwargs) -> Dict[str, Any]:
+        logger.info(f\"WebScannerService: running web scans for {target}\")
+
+
+        output: Dict[str, Any] = {
+        \"status\": \"success\",
+        \"target\": target,
+        \"vulnerabilities\": [],
+        \"results\": {}
+        }
+        try:
+            try:
+                nikto_res = run_nikto_scan(target)
+                output[\"results\"][\"nikto\"] = nikto_res
+                if isinstance(nikto_res, dict) and nikto_res.get(\"vulnerabilities\"):
+                    output[\"vulnerabilities\"].extend(nikto_res.get(\"vulnerabilities\"))
+            except Exception as e:
+                logger.exception(\"nikto failed\")
+                output[\"results\"][\"nikto_error\"] = str(e)
+            
+            try:
+                headers_res = check_security_headers(target)
+                output[\"results\"][\"headers\"] = headers_res
+                if isinstance(headers_res, dict) and headers_res.get(\"vulnerabilities\"):
+                    output[\"vulnerabilities\"].extend(headers_res.get(\"vulnerabilities\"))
+            except Exception as e:
+                logger.exception(\"headers check failed\")
+                output[\"results\"][\"headers_error\"] = str(e)
+
+
+            try:
+                dir_res = run_directory_scan(target)
+                output[\"results\"][\"directory\"] = dir_res
+                if isinstance(dir_res, dict) and dir_res.get(\"vulnerabilities\"):
+                    output[\"vulnerabilities\"].extend(dir_res.get(\"vulnerabilities\"))
+            except Exception as e:
+                logger.exception(\"directory scan failed\")
+                output[\"results\"][\"directory_error\"] = str(e)
+
+
+            try:
+                xss_res = run_xss_test(target)
+                output[\"results\"][\"xss\"] = xss_res
+                if isinstance(xss_res, dict) and xss_res.get(\"vulnerabilities\"):
+                    output[\"vulnerabilities\"].extend(xss_res.get(\"vulnerabilities\"))
+            except Exception as e:
+                logger.exception(\"xss test failed\")
+                output[\"results\"][\"xss_error\"] = str(e)
+
+
+            try:
+                sql_res = run_sqlmap_scan(target)
+                output[\"results\"][\"sqlmap\"] = sql_res
+                if isinstance(sql_res, dict) and sql_res.get(\"vulnerabilities\"):
+                    output[\"vulnerabilities\"].extend(sql_res.get(\"vulnerabilities\"))
+            except Exception as e:
+                logger.exception(\"sqlmap failed\")
+                output[\"results\"][\"sqlmap_error\"] = str(e)
+
+            try:
+                source_res = analyze_source_code(target)
+                output[\"results\"][\"source\"] = source_res
+                if isinstance(source_res, dict) and source_res.get(\"vulnerabilities\"):
+                    output[\"vulnerabilities\"].extend(source_res.get(\"vulnerabilities\"))
+            except Exception as e:
+                logger.exception(\"source analysis failed\")
+                output[\"results\"][\"source_error\"] = str(e)
+
+
+            try:
+                config_res = check_config_exposure(target)
+                output[\"results\"][\"config\"] = config_res
+                if isinstance(config_res, dict) and config_res.get(\"vulnerabilities\"):
+                    output[\"vulnerabilities\"].extend(config_res.get(\"vulnerabilities\"))
+            except Exception as e:
+                logger.exception(\"config check failed\")
+                output[\"results\"][\"config_error\"] = str(e)
+        except Exception:
+# Generic fallback
+            logger.exception(\"web scan pipeline encountered an error\")
+            output[\"status\"] = \"error\"
+
+        return output"
+
+system_scanners\scanner.py="import subprocess
+import logging
+
+logger = logging.getLogger(__name__)
+
+def run_nmap_scan(target: str, scan_type: str = \"quick\") -> str:
+    \"\"\"
+    Execute nmap scan against target
+    \"\"\"
+    
+    scan_commands = {
+        \"quick\": [\"nmap\", \"-F\", \"-T4\", target],
+        \"full\": [\"nmap\", \"-p-\", \"-T4\", target],
+        \"vuln\": [\"nmap\", \"-sV\", \"-sC\", target],
+    }
+    
+    command = scan_commands.get(scan_type, scan_commands[\"quick\"])
+    
+    logger.info(f\"Executing: {' '.join(command)}\")
+    
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=300
+        )
+        
+        if result.returncode == 0:
+            return result.stdout
+        else:
+            return f\"Scan failed:\n{result.stderr}\"
+    
+    except subprocess.TimeoutExpired:
+        return \"Scan timeout - target may be unreachable\"
+    except Exception as e:
+        logger.error(f\"Scan error: {str(e)}\")
+        return f\"Error: {str(e)}\""
+
+web_scanners\config_checker.py="import requests
+import logging
+
+logger = logging.getLogger(__name__)
+
+SENSITIVE_FILES = [
+    '.env',
+    'config.php',
+    'wp-config.php',
+    '.htaccess',
+    '.git/config',
+    'composer.json',
+    'package.json',
+    'web.config',
+    'database.yml',
+    '.htpasswd',
+    'phpinfo.php'
+]
+
+def check_config_exposure(target: str, files: list = None) -> dict:
+    \"\"\"
+    Check for exposed configuration files
+    \"\"\"
+    if files is None:
+        files = SENSITIVE_FILES
+    
+    vulnerabilities = []
+    
+    for filename in files:
+        url = f\"{target.rstrip('/')}/{filename}\"
+        
+        try:
+            response = requests.get(url, timeout=5, allow_redirects=False)
+            
+            if response.status_code == 200:
+                vulnerabilities.append({
+                    \"title\": f\"Exposed Configuration File: {filename}\",
+                    \"severity\": \"critical\" if filename == '.env' else \"high\",
+                    \"description\": f\"File {filename} is publicly accessible\",
+                    \"location\": url,
+                    \"recommendation\": f\"Block access to {filename} via server configuration\"
+                })
+        
+        except Exception as e:
+            logger.debug(f\"Config check error for {filename}: {str(e)}\")
+    
+    return {
+        \"status\": \"success\",
+        \"target\": target,
+        \"vulnerabilities\": vulnerabilities
+    }"
+
+web_scanners\directory_scanner.py="import requests
+import logging
+
+logger = logging.getLogger(__name__)
+
+COMMON_PATHS = [
+    \"admin\",
+    \"admin.php\",
+    \"config.php\",
+    \".env\",
+    \"backup\",
+    \"backups\",
+    \"uploads\",
+    \"upload\",
+    \"sql\",
+    \"db\",
+    \"database\",
+    \"test\",
+]
+
+def run_directory_scan(target: str, wordlist: str = \"common\") -> dict:
+    \"\"\"
+    Fast directory scanner (no dirb, no subprocess)
+    Uses HEAD requests to discover common sensitive paths.
+    Runtime: <1 second
+    \"\"\"
+    logger.info(f\"Fast directory scan on {target}\")
+
+    vulnerabilities = []
+    discovered = []
+
+    for path in COMMON_PATHS:
+        url = f\"{target.rstrip('/')}/{path}\"
+
+        try:
+            r = requests.head(url, timeout=1, allow_redirects=True)
+
+            # Interested if HTTP 200 / 301 / 302 / 403 etc.
+            if r.status_code in [200, 301, 302, 401, 403]:
+                discovered.append(url)
+
+        except Exception:
+            pass  # Ignore failures, keep speed high
+
+    if discovered:
+        vulnerabilities.append({
+            \"title\": \"Sensitive Directories/Files Discovered\",
+            \"severity\": \"medium\",
+            \"description\": f\"Found {len(discovered)} paths: {', '.join(discovered[:5])}\",
+            \"location\": target,
+            \"recommendation\": \"Restrict access to sensitive directories\"
+        })
+
+    return {
+        \"status\": \"success\",
+        \"target\": target,
+        \"vulnerabilities\": vulnerabilities,
+        \"raw_output\": discovered
+    }
+"
+
+web_scanners\full_web_scan.py="import logging
+
+from nikto_scanner import run_nikto_scan
+from sqlmap_scanner import run_sqlmap_scan
+from xss_tester import run_xss_test
+from directory_scanner import run_directory_scan
+from header_checker import check_security_headers
+from source_analyzer import analyze_source_code
+from config_checker import check_config_exposure
+
+logger = logging.getLogger(__name__)
+
+
+def run_full_web_scan(target: str) -> dict:
+    \"\"\"
+    Runs ALL web scanners with a single call.
+    Returns a unified structured JSON response.
+    \"\"\"
+
+    logger.info(f\"Starting full web scan on {target}\")
+
+    scan_results = {
+        \"target\": target,
+        \"status\": \"success\",
+        \"scanners\": {},
+        \"all_vulnerabilities\": []
+    }
+
+    scanners = {
+        \"nikto\": run_nikto_scan,
+        \"sqlmap\": run_sqlmap_scan,
+        \"xss\": run_xss_test,
+        \"directory\": run_directory_scan,
+        \"headers\": check_security_headers,
+        \"source\": analyze_source_code,
+        \"config\": check_config_exposure
+    }
+
+    for name, scanner in scanners.items():
+        try:
+            logger.info(f\"Running {name} scanner...\")
+            result = scanner(target)
+
+            scan_results[\"scanners\"][name] = result
+
+            # Collect vulnerabilities into unified list
+            vulns = result.get(\"vulnerabilities\", [])
+            scan_results[\"all_vulnerabilities\"].extend(vulns)
+
+        except Exception as e:
+            logger.error(f\"{name} scanner failed: {str(e)}\")
+            scan_results[\"scanners\"][name] = {
+                \"status\": \"error\",
+                \"error\": str(e),
+                \"vulnerabilities\": []
+            }
+
+    logger.info(f\"Completed full web scan on {target}\")
+    return scan_results
+"
+
+web_scanners\header_checker.py="import requests
+import logging
+
+logger = logging.getLogger(__name__)
+
+SECURITY_HEADERS = {
+    \"X-Frame-Options\": {\"severity\": \"medium\", \"purpose\": \"Clickjacking protection\"},
+    \"X-Content-Type-Options\": {\"severity\": \"low\", \"purpose\": \"MIME-sniffing protection\"},
+    \"Strict-Transport-Security\": {\"severity\": \"high\", \"purpose\": \"HTTPS enforcement\"},
+    \"Content-Security-Policy\": {\"severity\": \"high\", \"purpose\": \"XSS/injection protection\"},
+    \"X-XSS-Protection\": {\"severity\": \"low\", \"purpose\": \"Legacy XSS filter\"},
+    \"Referrer-Policy\": {\"severity\": \"low\", \"purpose\": \"Referrer control\"},
+    \"Permissions-Policy\": {\"severity\": \"low\", \"purpose\": \"Feature restriction\"}
+}
+
+def check_security_headers(target: str) -> dict:
+    \"\"\"
+    Analyze HTTP security headers
+    \"\"\"
+    vulnerabilities = []
+    
+    try:
+        response = requests.get(target, timeout=10, allow_redirects=True)
+        headers = response.headers
+        
+        for header, info in SECURITY_HEADERS.items():
+            if header not in headers:
+                vulnerabilities.append({
+                    \"title\": f\"Missing Security Header: {header}\",
+                    \"severity\": info[\"severity\"],
+                    \"description\": f\"Purpose: {info['purpose']}\",
+                    \"location\": target,
+                    \"recommendation\": f\"Add '{header}' header to HTTP responses\"
+                })
+        
+        # Check for information disclosure
+        if 'Server' in headers:
+            vulnerabilities.append({
+                \"title\": \"Server Banner Disclosure\",
+                \"severity\": \"info\",
+                \"description\": f\"Server header reveals: {headers['Server']}\",
+                \"location\": target,
+                \"recommendation\": \"Remove or obfuscate Server header\"
+            })
+        
+        return {
+            \"status\": \"success\",
+            \"target\": target,
+            \"vulnerabilities\": vulnerabilities
+        }
+    
+    except Exception as e:
+        logger.error(f\"Header check failed: {str(e)}\")
+        return {
+            \"status\": \"error\",
+            \"target\": target,
+            \"vulnerabilities\": [],
+            \"error\": str(e)
+        }"
+
+web_scanners\nikto_scanner.py="import subprocess
+import logging
+import requests
+
+logger = logging.getLogger(__name__)
+
+def run_nikto_scan(target: str) -> dict:
+    \"\"\"
+    Run Nikto web vulnerability scanner with custom checks
+    \"\"\"
+    logger.info(f\"Running Nikto scan on {target}\")
+    
+    vulnerabilities = []
+    
+    # First, run standard Nikto scan
+    try:
+        result = subprocess.run(
+            [\"perl\", \"/opt/nikto/program/nikto.pl\", \"-h\", target],
+            capture_output=True,
+            text=True,
+            timeout=8  # Reduced timeout
+        )
+        
+        output = result.stdout if result.returncode == 0 else result.stderr
+        nikto_vulns = parse_nikto_output(output)
+        vulnerabilities.extend(nikto_vulns)
+        
+    except subprocess.TimeoutExpired:
+        logger.warning(\"Nikto scan timeout\")
+        output = \"Nikto scan timeout\"
+    except Exception as e:
+        logger.error(f\"Nikto scan failed: {str(e)}\")
+        output = str(e)
+    
+    # Add custom checks for your vulnerable website
+    custom_vulns = run_custom_web_checks(target)
+    vulnerabilities.extend(custom_vulns)
+    
+    return {
+        \"status\": \"success\",
+        \"target\": target,
+        \"vulnerabilities\": vulnerabilities,
+        \"raw_output\": output if 'output' in locals() else \"Custom checks completed\"
+    }
+
+def run_custom_web_checks(target: str) -> list:
+    \"\"\"
+    Custom vulnerability checks for your specific target website
+    \"\"\"
+    vulnerabilities = []
+    
+    try:
+        # Test main page accessibility
+        response = requests.get(target, timeout=1)
+        if response.status_code != 200:
+            logger.warning(f\"Target not accessible: {response.status_code}\")
+            return vulnerabilities
+        
+        # Check for specific vulnerable pages
+        vulnerable_pages = [
+            '/sqli.php',
+            '/xss.php', 
+            '/cmd.php',
+            '/upload.php',
+            '/comments.php',
+            '/admin.php',
+            '/admin/',
+            '/.env',
+            '/backups/',
+            '/config.php'
+        ]
+        
+        for page in vulnerable_pages:
+            page_url = f\"{target.rstrip('/')}{page}\"
+            try:
+                page_response = requests.get(page_url, timeout=1)
+                
+                if page_response.status_code == 200:
+                    # Determine severity based on page type
+                    severity = get_page_severity(page, page_response.text)
+                    
+                    vulnerabilities.append({
+                        \"title\": f\"Vulnerable Page Detected: {page}\",
+                        \"severity\": severity,
+                        \"description\": get_page_description(page),
+                        \"location\": page_url,
+                        \"recommendation\": get_page_recommendation(page)
+                    })
+                    
+            except Exception as e:
+                logger.debug(f\"Error checking {page}: {str(e)}\")
+        
+        # Check for SQL injection in sqli.php
+        sqli_test_url = f\"{target.rstrip('/')}/sqli.php?q=' OR '1'='1\"
+        try:
+            sqli_response = requests.get(sqli_test_url, timeout=1)
+            if \"Results\" in sqli_response.text and len(sqli_response.text) > 1000:
+                vulnerabilities.append({
+                    \"title\": \"SQL Injection Vulnerability Confirmed\",
+                    \"severity\": \"critical\",
+                    \"description\": \"SQL injection payload successfully executed\",
+                    \"location\": sqli_test_url,
+                    \"recommendation\": \"Use prepared statements and input validation\"
+                })
+        except Exception as e:
+            logger.debug(f\"SQL injection test failed: {str(e)}\")
+        
+        # Check for XSS in xss.php
+        xss_test_url = f\"{target.rstrip('/')}/xss.php?q=<script>alert('XSS')</script>\"
+        try:
+            xss_response = requests.get(xss_test_url, timeout=1)
+            if \"<script>alert('XSS')</script>\" in xss_response.text:
+                vulnerabilities.append({
+                    \"title\": \"Reflected XSS Vulnerability Confirmed\", 
+                    \"severity\": \"high\",
+                    \"description\": \"XSS payload successfully reflected without encoding\",
+                    \"location\": xss_test_url,
+                    \"recommendation\": \"Implement proper output encoding and CSP headers\"
+                })
+        except Exception as e:
+            logger.debug(f\"XSS test failed: {str(e)}\")
+            
+        # Check for missing security headers
+        main_response = requests.get(target, timeout=1)
+        headers = main_response.headers
+        
+        missing_headers = []
+        security_headers = [
+            'X-Frame-Options',
+            'X-Content-Type-Options', 
+            'Strict-Transport-Security',
+            'Content-Security-Policy'
+        ]
+        
+        for header in security_headers:
+            if header not in headers:
+                missing_headers.append(header)
+        
+        if missing_headers:
+            vulnerabilities.append({
+                \"title\": \"Missing Security Headers\",
+                \"severity\": \"medium\",
+                \"description\": f\"Missing headers: {', '.join(missing_headers)}\",
+                \"location\": target,
+                \"recommendation\": \"Implement security headers to prevent common attacks\"
+            })
+    
+    except Exception as e:
+        logger.error(f\"Custom web checks failed: {str(e)}\")
+    
+    return vulnerabilities
+
+def get_page_severity(page: str, content: str) -> str:
+    \"\"\"Determine severity based on page type\"\"\"
+    if page in ['/.env', '/config.php']:
+        return \"critical\"
+    elif page in ['/sqli.php', '/cmd.php']:
+        return \"high\" 
+    elif page in ['/admin.php', '/admin/', '/backups/']:
+        return \"high\"
+    elif page in ['/xss.php', '/upload.php', '/comments.php']:
+        return \"medium\"
+    else:
+        return \"low\"
+
+def get_page_description(page: str) -> str:
+    \"\"\"Get description for vulnerable page\"\"\"
+    descriptions = {
+        '/sqli.php': 'SQL injection test page accessible',
+        '/xss.php': 'Cross-site scripting test page accessible', 
+        '/cmd.php': 'Command injection test page accessible',
+        '/upload.php': 'Insecure file upload page accessible',
+        '/comments.php': 'User comment page with potential stored XSS',
+        '/admin.php': 'Administrative interface accessible without authentication',
+        '/admin/': 'Administrative directory accessible',
+        '/.env': 'Environment configuration file exposed',
+        '/backups/': 'Backup directory accessible',
+        '/config.php': 'Configuration file accessible'
+    }
+    return descriptions.get(page, f'Potentially vulnerable page: {page}')
+
+def get_page_recommendation(page: str) -> str:
+    \"\"\"Get recommendation for vulnerable page\"\"\"
+    recommendations = {
+        '/sqli.php': 'Remove test pages from production or implement proper input validation',
+        '/xss.php': 'Remove test pages from production or implement output encoding',
+        '/cmd.php': 'Remove test pages from production or sanitize command inputs', 
+        '/upload.php': 'Implement file type validation and access controls',
+        '/comments.php': 'Implement XSS protection and input sanitization',
+        '/admin.php': 'Implement authentication and access controls',
+        '/admin/': 'Restrict access to administrative areas',
+        '/.env': 'Move environment files outside web root',
+        '/backups/': 'Restrict access to backup directories',
+        '/config.php': 'Move configuration files outside web root'
+    }
+    return recommendations.get(page, 'Review and secure this resource')
+
+def parse_nikto_output(output: str) -> list:
+    \"\"\"
+    Parse Nikto output to extract vulnerabilities
+    \"\"\"
+    print(\"RAW OUTPUT FROM NIKTO:\n\", output)
+
+    vulns = []
+    
+    for line in output.split('\n'):
+        if '+ ' in line and any(keyword in line.lower() for keyword in 
+            ['vuln', 'missing', 'found', 'accessible', 'exposed', 'weak', 'error', 'directory']):
+            
+            severity = \"medium\"
+            if any(word in line.lower() for word in ['critical', 'dangerous', 'shell', 'injection']):
+                severity = \"high\"
+            elif any(word in line.lower() for word in ['info', 'banner', 'version']):
+                severity = \"low\"
+            
+            vulns.append({
+                \"title\": \"Nikto Finding\",
+                \"severity\": severity,
+                \"description\": line.strip(),
+                \"location\": \"Web Server\",
+                \"recommendation\": \"Review Nikto finding and implement appropriate fixes\"
+            })
+    
+    return vulns"
+
+web_scanners\source_analyzer.py="import requests
+import re
+import logging
+
+logger = logging.getLogger(__name__)
+
+def analyze_source_code(target: str) -> dict:
+    \"\"\"
+    Analyze HTML source for sensitive information
+    \"\"\"
+    vulnerabilities = []
+    
+    try:
+        response = requests.get(target, timeout=10)
+        html = response.text
+        
+        # Check for credentials in comments
+        comment_secrets = re.findall(r'<!--[\s\S]*?(?:password|credential|key|secret|admin)[\s\S]*?-->', html, re.IGNORECASE)
+        if comment_secrets:
+            vulnerabilities.append({
+                \"title\": \"Credentials Found in HTML Comments\",
+                \"severity\": \"high\",
+                \"description\": f\"Found {len(comment_secrets)} comments containing sensitive keywords\",
+                \"location\": target,
+                \"recommendation\": \"Remove all sensitive information from HTML comments\"
+            })
+        
+        # Check for hardcoded API keys
+        api_keys = re.findall(r'(?:api[_-]?key|apikey|access[_-]?key)[\s]*[=:][\s]*[\"\']([^\"\']+)[\"\']', html, re.IGNORECASE)
+        if api_keys:
+            vulnerabilities.append({
+                \"title\": \"API Keys in Source Code\",
+                \"severity\": \"critical\",
+                \"description\": f\"Found {len(api_keys)} potential API keys in HTML\",
+                \"location\": target,
+                \"recommendation\": \"Never expose API keys in client-side code\"
+            })
+        
+        # Check for TODO comments
+        todos = re.findall(r'<!--[\s\S]*?TODO[\s\S]*?-->', html, re.IGNORECASE)
+        if todos:
+            vulnerabilities.append({
+                \"title\": \"Development Comments (TODO) Found\",
+                \"severity\": \"info\",
+                \"description\": f\"Found {len(todos)} TODO comments\",
+                \"location\": target,
+                \"recommendation\": \"Remove development comments from production\"
+            })
+        
+        return {
+            \"status\": \"success\",
+            \"target\": target,
+            \"vulnerabilities\": vulnerabilities
+        }
+    
+    except Exception as e:
+        logger.error(f\"Source analysis failed: {str(e)}\")
+        return {
+            \"status\": \"error\",
+            \"target\": target,
+            \"vulnerabilities\": [],
+            \"error\": str(e)
+        }"
+
+web_scanners\sqlmap_scanner.py="import subprocess
+import logging
+
+logger = logging.getLogger(__name__)
+
+def run_sqlmap_scan(target: str, test_urls: list = None) -> dict:
+    \"\"\"
+    Run SQLmap injection testing
+    \"\"\"
+    if test_urls is None:
+        test_urls = ['/sqli.php?q=test', '/login.php', '/search.php']
+    
+    vulnerabilities = []
+    
+    for path in test_urls:
+        full_url = f\"{target.rstrip('/')}{path}\"
+        logger.info(f\"Testing SQL injection on {full_url}\")
+        
+        try:
+            result = subprocess.run(
+                [\"sqlmap\", \"-u\", full_url, \"--batch\", \"--level=1\", \"--risk=1\", 
+                 \"--technique=BEUST\", \"--timeout=30\", \"--retries=1\"],
+                capture_output=True,
+                text=True,
+                timeout=60
+            )
+            
+            output = result.stdout + result.stderr
+            
+            if any(keyword in output.lower() for keyword in 
+                ['vulnerable', 'injectable', 'parameter']):
+                vulnerabilities.append({
+                    \"title\": f\"SQL Injection Found: {path}\",
+                    \"severity\": \"high\",
+                    \"description\": f\"SQL injection vulnerability detected in {path}\",
+                    \"location\": full_url,
+                    \"recommendation\": \"Use prepared statements and parameterized queries\"
+                })
+        
+        except subprocess.TimeoutExpired:
+            logger.warning(f\"SQLmap timeout on {full_url}\")
+        except Exception as e:
+            logger.error(f\"SQLmap error: {str(e)}\")
+    
+    return {
+        \"status\": \"success\",
+        \"target\": target,
+        \"vulnerabilities\": vulnerabilities
+    }"
+
+web_scanners\xss_tester.py="import requests
+import logging
+from bs4 import BeautifulSoup
+
+logger = logging.getLogger(__name__)
+
+XSS_PAYLOADS = [
+    \"<script>alert('XSS')</script>\",
+    \"<img src=x onerror=alert('XSS')>\",
+    \"<svg onload=alert('XSS')>\",
+    \"javascript:alert('XSS')\"
+]
+
+def run_xss_test(target: str, test_forms: bool = True) -> dict:
+    \"\"\"
+    Test for XSS vulnerabilities
+    \"\"\"
+    vulnerabilities = []
+    
+    # Test common XSS endpoints
+    xss_urls = [
+        '/xss.php?q=',
+        '/search.php?q=',
+        '/comments.php'
+    ]
+    
+    for url_path in xss_urls:
+        full_url = f\"{target.rstrip('/')}{url_path}\"
+        
+        for payload in XSS_PAYLOADS[:2]:  # Test first 2 payloads
+            try:
+                response = requests.get(
+                    f\"{full_url}{payload}\",
+                    timeout=10,
+                    allow_redirects=True
+                )
+                
+                if payload in response.text:
+                    vulnerabilities.append({
+                        \"title\": f\"Reflected XSS: {url_path}\",
+                        \"severity\": \"high\",
+                        \"description\": f\"Unescaped user input reflected in response\",
+                        \"location\": full_url,
+                        \"recommendation\": \"Sanitize and escape all user inputs before output\"
+                    })
+                    break  # Found XSS, move to next URL
+            
+            except Exception as e:
+                logger.debug(f\"XSS test error on {full_url}: {str(e)}\")
+    
+    # Check for forms (stored XSS potential)
+    if test_forms:
+        try:
+            response = requests.get(f\"{target.rstrip('/')}/comments.php\", timeout=10)
+            soup = BeautifulSoup(response.text, 'html.parser')
+            
+            if soup.find_all('form'):
+                vulnerabilities.append({
+                    \"title\": \"Potential Stored XSS in Forms\",
+                    \"severity\": \"medium\",
+                    \"description\": \"Forms found that may not sanitize input\",
+                    \"location\": f\"{target}/comments.php\",
+                    \"recommendation\": \"Implement input validation and output encoding\"
+                })
+        except Exception as e:
+            logger.debug(f\"Form check error: {str(e)}\")
+    
+    return {
+        \"status\": \"success\",
+        \"target\": target,
+        \"vulnerabilities\": vulnerabilities
+    }"
+
+web_scanners\__init__.py="\"\"\"
+BlackFlag Security Scanner Modules
+\"\"\"
+
+__all__ = [
+    'nikto_scanner',
+    'sqlmap_scanner', 
+    'xss_tester',
+    'directory_scanner',
+    'header_checker',
+    'source_analyzer',
+    'config_checker'
+]"
+
+
+=== Directory Tree ===
+
+backend
+    .dockerignore
+    app.py
+    Dockerfile
+    main.py
+    requirements.txt
+    go_middleware
+        go.mod
+        main.go
+    pinger
+    scanners
+        base.py
+        code_service.py
+        factory.py
+        system_service.py
+        web_service.py
+    system_scanners
+        scanner.py
+    web_scanners
+        config_checker.py
+        directory_scanner.py
+        full_web_scan.py
+        header_checker.py
+        nikto_scanner.py
+        source_analyzer.py
+        sqlmap_scanner.py
+        xss_tester.py
+        __init__.py

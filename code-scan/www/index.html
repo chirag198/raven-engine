@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BlackFlag CodeQL Scanner</title>
+    <link rel="stylesheet" href="css/style.css">
+    <!-- Use a different CDN that's less likely to be blocked -->
+    <link href="https://unpkg.com/@fortawesome/fontawesome-free@6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- Fallback to local icons if CDN fails -->
+    <style>
+        /* Fallback icon styles if Font Awesome fails to load */
+        .fa, .fas, .fab, .far, .fal, .fad {
+            font-family: inherit;
+        }
+        .fa-shield-alt:before { content: "🛡️"; }
+        .fa-github:before { content: "📁"; }
+        .fa-link:before { content: "🔗"; }
+        .fa-code:before { content: "💻"; }
+        .fa-search:before { content: "🔍"; }
+        .fa-play:before { content: "▶️"; }
+        .fa-cog:before { content: "⚙️"; }
+        .fa-chart-bar:before { content: "📊"; }
+        .fa-download:before { content: "📥"; }
+        .fa-plus:before { content: "➕"; }
+        .fa-history:before { content: "🕒"; }
+        .fa-circle:before { content: "●"; }
+        .fa-exclamation-triangle:before { content: "⚠️"; }
+        .fa-circle-notch:before { content: "⟳"; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo">
+                <i class="fas fa-shield-alt"></i>
+                <h1>BlackFlag CodeQL Scanner</h1>
+            </div>
+            <div class="status-indicator">
+                <span id="serviceStatus" class="status offline">
+                    <i class="fas fa-circle"></i> Service Status
+                </span>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Scan Form -->
+            <section class="scan-section">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fab fa-github"></i>
+                        <h2>Repository Scanner</h2>
+                    </div>
+                    <div class="card-body">
+                        <form id="scanForm">
+                            <div class="form-group">
+                                <label for="repoUrl">
+                                    <i class="fas fa-link"></i> GitHub Repository URL
+                                </label>
+                                <input 
+                                    type="url" 
+                                    id="repoUrl" 
+                                    placeholder="https://github.com/username/repository"
+                                    value="https://github.com/OWASP/WebGoat"
+                                    required
+                                >
+                                <small class="form-hint">Enter a public GitHub repository URL (example provided)</small>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label for="language">
+                                    <i class="fas fa-code"></i> Primary Language
+                                </label>
+                                <select id="language">
+                                    <option value="auto">Auto-detect</option>
+                                    <option value="javascript">JavaScript/TypeScript</option>
+                                    <option value="python">Python</option>
+                                    <option value="java">Java</option>
+                                    <option value="cpp">C/C++</option>
+                                    <option value="csharp">C#</option>
+                                    <option value="go">Go</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="scanType">
+                                    <i class="fas fa-search"></i> Scan Type
+                                </label>
+                                <select id="scanType">
+                                    <option value="security">Security Analysis</option>
+                                    <option value="quality">Code Quality</option>
+                                    <option value="full">Full Analysis</option>
+                                </select>
+                            </div>
+
+                            <button type="submit" id="scanButton" class="btn btn-primary">
+                                <i class="fas fa-play"></i>
+                                Start CodeQL Scan
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Progress Section -->
+            <section id="progressSection" class="progress-section" style="display: none;">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-cog fa-spin"></i>
+                        <h2>Scanning Progress</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="progress-bar">
+                            <div id="progressFill" class="progress-fill"></div>
+                        </div>
+                        <div id="progressText" class="progress-text">Initializing scan...</div>
+                        <div id="scanLogs" class="scan-logs"></div>
+                        
+                        <!-- Debug Info -->
+                        <div id="debugInfo" class="debug-info" style="display: none;">
+                            <h4>Debug Information:</h4>
+                            <pre id="debugContent"></pre>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Results Section -->
+            <section id="resultsSection" class="results-section" style="display: none;">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-chart-bar"></i>
+                        <h2>Scan Results</h2>
+                        <div class="card-actions">
+                            <button id="downloadReport" class="btn btn-secondary">
+                                <i class="fas fa-download"></i> Download Report
+                            </button>
+                            <button id="newScan" class="btn btn-outline">
+                                <i class="fas fa-plus"></i> New Scan
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <!-- Summary Stats -->
+                        <div id="summaryStats" class="summary-stats"></div>
+                        
+                        <!-- Findings Table -->
+                        <div id="findingsTable" class="findings-table"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Recent Scans -->
+            <section class="recent-scans">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-history"></i>
+                        <h2>Recent Scans</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="recentScansList" class="recent-scans-list">
+                            <p class="no-data">No recent scans</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="loading-overlay" style="display: none;">
+        <div class="spinner">
+            <i class="fas fa-circle-notch fa-spin"></i>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>

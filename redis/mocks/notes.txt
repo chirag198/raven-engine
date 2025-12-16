@@ -1,0 +1,1 @@
+to populate db : docker exec redis-cache python3 //mocks/populate_redis.py

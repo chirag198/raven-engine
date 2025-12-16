@@ -1,0 +1,107 @@
+# ========================================
+# DEVELOPMENT DOCKER COMPOSE
+# Faster rebuilds with volume mounts
+# ========================================
+
+networks:
+  blackflag:
+    external: true
+
+services:
+  target:
+    build: 
+      context: ./target
+      dockerfile: Dockerfile
+    container_name: target
+    networks:
+      - blackflag
+    ports:
+      - "8080:80"
+      - "2222:22" 
+      - "3306:3306"
+      - "2121:21"
+    restart: unless-stopped
+    # Mount vulnerable web files for quick updates
+    volumes:
+      - ./target/www:/var/www/html:rw
+
+  # ========================================
+  # REDIS CACHE (Development - Internal Only)
+  # ========================================
+  redis-cache:
+    build: 
+      context: ./redis
+      dockerfile: Dockerfile
+    container_name: redis-cache-dev
+    networks:
+      - blackflag
+    # ⭐ NO 'ports:' section - completely isolated!
+    # For debugging only, uncomment next 2 lines:
+    # ports:
+    #   - "6379:6379"  # Enable for Redis debugging tools
+    restart: unless-stopped
+    volumes:
+      - redis-data-dev:/data
+      - redis-logs-dev:/var/log/redis
+      - ./redis/redis.conf:/etc/redis/redis.conf:ro  # Live config updates
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  backendv2:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: backendv2
+    networks:
+      - blackflag
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    depends_on:
+      - target
+      - redis-cache  # ← Add Redis dependency
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    # Mount source code for live reload
+    volumes:
+      - ./backend/app.py:/app/app.py:ro
+      - ./backend/scanner.py:/app/scanner.py:ro
+      - ./backend/scanners:/app/scanners:ro
+    environment:
+      - PYTHONPATH=/app
+      - UVICORN_RELOAD=true
+      # Redis Configuration
+      - REDIS_HOST=redis-cache
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+      - REDIS_ENABLED=true
+
+  frontendv2:
+    build: 
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontendv2
+    networks:
+      - blackflag
+    ports:
+      - "3000:80"
+    restart: unless-stopped
+    depends_on:
+      - backendv2
+    # Mount web files for live updates
+    volumes:
+      - ./frontend/www:/usr/share/nginx/html:ro
+
+# ========================================
+# VOLUMES FOR PERSISTENT DATA
+# ========================================
+volumes:
+  redis-data-dev:
+    name: blackflag_redis_data_dev
+  redis-logs-dev:
+    name: blackflag_redis_logs_dev
