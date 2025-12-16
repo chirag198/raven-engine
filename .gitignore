@@ -1,4 +1,20 @@
-<<<<<<< HEAD
+.venv
+.idea
+.vscode
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*
+node_modules/
+dist/
+build/
+*.log
+coverage/
+*.sqlite3
+*.db
+
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -152,20 +168,3 @@ logs/
 input/
 output/
 staging/
-=======
-.venv
-.idea
-.vscode
-__pycache__/
-*.pyc
-.DS_Store
-.env
-.env.*
-node_modules/
-dist/
-build/
-*.log
-coverage/
-*.sqlite3
-*.db
->>>>>>> github/main
