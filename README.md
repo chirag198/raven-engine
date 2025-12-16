@@ -126,4 +126,5 @@ If you use Mermaid for diagrams (e.g., in GitHub), you can replace the ASCII dia
 - Backend Middleware (Golang): authenticate via `auth_token`, validate input, route to scanner services, return results to Pinger.
 - Scanner Services (FastAPI): execute domain-specific scans, return results appended to the original JSON.
 - Redis: central intermediate store for requests, statuses, TTL/age checks, and final results.
+- Middleware: written in Golang for performance and concurrency.
 ---
