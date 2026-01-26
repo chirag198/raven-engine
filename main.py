@@ -1,11 +1,19 @@
 """Main entry point for RAVEN vulnerability mitigation system."""
 
 import asyncio
+import sys
+from pathlib import Path
 
-from src.common.logger import get_logger, setup_logging
-from src.mitigator.agents.enums import WorkflowName
-from src.mitigator.config.load_config import load_config
-from src.mitigator.workflows.factory import WorkflowFactory
+# Add mitigator package to path
+PROJECT_ROOT = Path(__file__).resolve().parent
+MITIGATOR_SRC = PROJECT_ROOT / "packages" / "mitigator" / "src"
+if str(MITIGATOR_SRC) not in sys.path:
+    sys.path.insert(0, str(MITIGATOR_SRC))
+
+from utils.logger import get_logger, setup_logging
+from mitigator.agents.enums import WorkflowName
+from mitigator.config.load_config import load_config
+from mitigator.workflows.factory import WorkflowFactory
 
 
 async def main():

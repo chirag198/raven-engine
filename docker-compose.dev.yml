@@ -30,7 +30,7 @@ services:
   # ========================================
   redis-cache:
     build: 
-      context: ./redis
+      context: ./infra/redis/redis
       dockerfile: Dockerfile
     container_name: redis-cache-dev
     networks:
@@ -43,7 +43,7 @@ services:
     volumes:
       - redis-data-dev:/data
       - redis-logs-dev:/var/log/redis
-      - ./redis/redis.conf:/etc/redis/redis.conf:ro  # Live config updates
+      - ./infra/redis/redis/redis.conf:/etc/redis/redis.conf:ro  # Live config updates
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 30s
@@ -53,7 +53,7 @@ services:
 
   backendv2:
     build: 
-      context: ./backend
+      context: ./services/scanner-gateway
       dockerfile: Dockerfile
     container_name: backendv2
     networks:
@@ -67,11 +67,6 @@ services:
     cap_add:
       - NET_ADMIN
       - NET_RAW
-    # Mount source code for live reload
-    volumes:
-      - ./backend/app.py:/app/app.py:ro
-      - ./backend/scanner.py:/app/scanner.py:ro
-      - ./backend/scanners:/app/scanners:ro
     environment:
       - PYTHONPATH=/app
       - UVICORN_RELOAD=true
@@ -83,7 +78,7 @@ services:
 
   frontendv2:
     build: 
-      context: ./frontend
+      context: ./apps/frontend/frontend
       dockerfile: Dockerfile
     container_name: frontendv2
     networks:
@@ -93,9 +88,6 @@ services:
     restart: unless-stopped
     depends_on:
       - backendv2
-    # Mount web files for live updates
-    volumes:
-      - ./frontend/www:/usr/share/nginx/html:ro
 
 # ========================================
 # VOLUMES FOR PERSISTENT DATA
@@ -105,3 +97,5 @@ volumes:
     name: blackflag_redis_data_dev
   redis-logs-dev:
     name: blackflag_redis_logs_dev
+
+# Networks are defined at the top (external: true)

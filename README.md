@@ -1,130 +1,276 @@
-# 🚀 Distributed Scanning System — Architecture & Workflow
-This document describes the architecture, components, and data flow for a distributed scanning system. The system accepts scan requests, validates and routes them to specialized scanner services, and stores results in a centralized intermediate database (Redis).
-## Table of contents
-- [Tech stack](#tech-stack)
-- [High-level flow](#high-level-flow)
-- [Data model / Example request](#data-model--example-request)
-- [Pinger service (FastAPI)](#pinger-service-fastapi)
-- [Backend middleware (Golang)](#backend-middleware-golang)
-- [Scanner services (FastAPI)](#scanner-services-fastapi)
-- [Redis (intermediate DB)](#redis-intermediate-db)
-- [Sequence / Flowchart](#sequence--flowchart)
-- [Component responsibilities (summary)](#component-responsibilities-summary)
-## Tech stack
-| Component | Technology |
-|---|---:|
-| Backend middleware API | Golang |
-| Pinger service | FastAPI |
-| Scanner services (system/code/web) | FastAPI |
-| Intermediate database | Redis |
-| Data format | JSON (includes auth token) |
-## High-level flow
-Client → JSON → Redis → Pinger → Golang Backend → Scanner Services → Redis (updated results)
-## Data model / Example request
-Scan requests are JSON objects stored in Redis. Each request should include the following fields:
-- `task_id` — unique identifier
-- `resource` — URL, IP, website, or code reference
-- `scan_type` — `system`, `code`, or `web`
-- `auth_token` — token used by the Backend for authentication
-- `metadata` — optional object, timestamps, user info, etc.
-- `timestamp` — submission time in ISO8601
-- `status` — `submitted`, `in-progress`, `done`, or `failed`
-Example stored structure:
-```json
-{
-      "task_id": "12345",
-      "resource": "https://example.com",
-      "scan_type": "web",
-      "auth_token": "jwt_or_other_token",
-      "metadata": { /* user/meta fields */ },
-      "timestamp": "2025-01-01T10:00:00Z",
-      "status": "submitted"
-}
+# Raven Engine – Security Scanning & Mitigation Platform
+
+A distributed, modular security scanning and vulnerability remediation system using FastAPI, Redis, and LangChain agents.
+
+## 🎯 Overview
+
+Raven Engine provides an end-to-end vulnerability scanning pipeline:
+1. **Scanning**: System, web, and code analysis via distributed workers
+2. **Orchestration**: Redis-based job queue with autonomous pinger service
+3. **Remediation**: LangChain-powered AI agents for vulnerability fixing
+4. **Results**: Centralized tracking and reporting
+
+### Key Components
+
+| Component | Purpose | Port |
+|-----------|---------|------|
+| **Backend API** | Public REST interface | 8000 |
+| **Scanner Gateway** | Unified scanning executor | 8100 |
+| **Pinger** | Redis job orchestrator | N/A |
+| **CodeQL** | Static code analysis | 5001 |
+| **Frontend** | Web UI | 3000 |
+| **Redis** | Job queue & results | 6379 |
+
+## 🚀 Quick Start
+
+### Prerequisites
+- Docker & Docker Compose
+- Python 3.13+
+- Git
+- 4GB+ RAM available
+
+### Setup (5 minutes)
+
+```bash
+# 1. Clone and navigate
+git clone <repo-url>
+cd raven-engine
+
+# 2. Create Docker network (required for service communication)
+docker network create blackflag
+
+# 3. Configure environment (optional - defaults work for local dev)
+cp .env.example .env
+# Edit .env if needed
+
+# 4. Start services
+./dev.sh start
+
+# 5. Verify
+./dev.sh status
 ```
-Redis may store tasks in a list, stream, or hash depending on implementation needs (throughput, ordering, TTLs).
-## Pinger service (FastAPI)
-The Pinger is a periodic worker that polls Redis for new scan jobs and performs a reachability check.
-Selection criteria for processing a task:
-- `status == "submitted"` OR
-- task age < 48 hours (to re-check recent tasks depending on retry policy)
-Responsibilities:
-- Fetch submitted / fresh tasks from Redis
-- Check reachability of the `resource` (URL/IP/website)
-- If reachable → forward the full JSON to the Golang backend
-- If unreachable → mark the task as `failed` in Redis (with reason)
-Note: reachability checks are performed by the Pinger (not by the backend).
-## Backend middleware (Golang)
-The Golang backend is the central orchestrator. It receives reachable task payloads from the Pinger and handles authentication, validation, and routing.
-Responsibilities:
-- Authenticate the request using the `auth_token` from the JSON
-- Validate required fields and task structure
-- Based on `scan_type`, forward the task to the appropriate scanner service
-- Wait for scanner response (sync / async strategy depends on design)
-- Forward results back to the Pinger for the final Redis update
-Scanner service options:
-- System Scan Service
-- Code Scan Service
-- Web Scan Service
-Each scanner is implemented as a FastAPI service.
-## Scanner services (FastAPI)
-Each scanner performs the actual scan. Typical flow:
-- Receive forwarded JSON payload
-- Execute scanning routine for that domain
-- Produce a result payload and append it to the original JSON
-- Return the updated JSON to the Golang backend
-Example scanner response:
-```json
-{
-      "task_id": "12345",
-      "resource": "https://example.com",
-      "scan_type": "web",
-      "result": { /* scanner-specific findings */ },
-      "status": "done"
-}
+
+### Access Services
+
+- **Frontend**: http://localhost:3000
+- **Backend API**: http://localhost:8000
+- **Scanner Gateway**: http://localhost:8100
+- **CodeQL**: http://localhost:5001
+- **Target (test app)**: http://localhost:8080
+
+## 📂 Project Structure
+
 ```
-## Redis (intermediate DB)
-Redis acts as the intermediate store for tasks and results. It should store:
-- the request payload
-- status and status transitions
-- timestamps (submitted, started, completed)
-- result payload when available
-Storage choices (list/hash/stream) depend on ordering, atomicity and scalability requirements.
-## Sequence / Flowchart
-1. Client submits JSON → stored in Redis with `status: submitted`
-2. Pinger polls Redis and picks up `submitted` or recent tasks
-3. Pinger performs reachability check
-       - If unreachable → mark `failed` in Redis
-       - If reachable → forward to Backend (Golang)
-4. Backend authenticates and validates the task
-5. Backend routes task to the appropriate Scanner (FastAPI)
-6. Scanner runs, appends `result` to JSON and replies to Backend
-7. Backend sends updated JSON back to Pinger
-8. Pinger updates Redis with `status: done/failed`, result payload, and completion timestamp
-Simple ASCII flow:
+raven-engine/
+├── apps/                    # Public-facing services
+│   ├── backend-api/         # FastAPI REST interface
+│   ├── code-scan/           # CodeQL static analysis
+│   └── frontend/            # Web UI (Nginx)
+├── services/                # Internal workers
+│   ├── pinger/              # Redis job orchestrator
+│   ├── scanner-gateway/     # Distributed scanner
+│   └── go-middleware/       # Legacy (unused, can remove)
+├── packages/                # Shared libraries
+│   ├── mitigator/           # LangChain workflows
+│   └── python-common/       # Utilities (to do)
+├── infra/                   # Infrastructure
+│   ├── redis/               # Redis setup
+│   └── compose/             # Docker Compose
+├── target/                  # Vulnerable test app
+├── tools/                   # Utility scripts
+├── docs/                    # Extended documentation
+└── test-data/               # Test fixtures
 ```
-Client
-      ↓
-Redis (store submitted)
-      ↓
-Pinger (pick submitted / <48h)
-      ↓
-Reachability check → if ok
-      ↓
-Backend (Golang) → Authenticate & validate
-      ↓
-Route to Scanner (FastAPI)
-      ↓
-Scanner returns result JSON
-      ↓
-Backend → Pinger
-      ↓
-Pinger updates Redis (done/failed)
+
+## 🔄 Data Flow
+
 ```
-If you use Mermaid for diagrams (e.g., in GitHub), you can replace the ASCII diagram with a Mermaid sequence diagram.
-## Component responsibilities (summary)
-- Pinger (FastAPI): fetch tasks from Redis, perform reachability checks, forward reachable tasks to Backend, update Redis with final results.
-- Backend Middleware (Golang): authenticate via `auth_token`, validate input, route to scanner services, return results to Pinger.
-- Scanner Services (FastAPI): execute domain-specific scans, return results appended to the original JSON.
-- Redis: central intermediate store for requests, statuses, TTL/age checks, and final results.
-- Middleware: written in Golang for performance and concurrency.
+Redis Queue (queued)
+    ↓
+Pinger (checks reachability)
+    ↓
+Backend API (validates & routes)
+    ↓
+Scanner Gateway (executes scan)
+    ↓
+Redis Queue (completed)
+```
+
+## 💻 Development
+
+### View Logs
+
+```bash
+./dev.sh logs              # All services
+./dev.sh logs-backend      # Backend API only
+./dev.sh logs-pinger       # Pinger only
+./dev.sh logs-scanner      # Scanner Gateway only
+```
+
+### Rebuild After Changes
+
+```bash
+./dev.sh rebuild           # Rebuild all containers
+./dev.sh start             # Start services
+```
+
+### Stop Services
+
+```bash
+./dev.sh stop              # Stop all services
+./dev.sh clean             # Remove volumes & containers
+```
+
+## 📝 Configuration
+
+### Environment Variables
+
+See `.env.example` for all available options:
+
+```bash
+# Redis
+REDIS_HOST=redis           # Redis connection host
+REDIS_PORT=6379           # Redis port
+REDIS_DB=0                # Redis database
+
+# Services
+BACKEND_API_URL=http://backend-api:8000
+SCANNER_GATEWAY_URL=http://scanner-gateway:8100
+
+# Development
+DEBUG=false               # Debug mode
+LOG_LEVEL=INFO           # Logging level
+PYTHONUNBUFFERABLE=1     # Unbuffered Python output
+```
+
+### Per-Service Configuration
+
+Each service has a `.env.dev` file. Modify as needed before rebuilding.
+
+## 🧪 Testing
+
+### Manual API Test
+
+```bash
+# Health check
+curl http://localhost:8000/
+
+# Submit scan
+curl -X POST http://localhost:8100/api/scan \
+  -H "Content-Type: application/json" \
+  -d '{"target": "http://example.com", "scan_type": "web"}'
+```
+
+### View Redis Data
+
+```bash
+docker compose -f infra/compose/docker-compose.dev.yml exec redis redis-cli
+> KEYS requests:*
+> LRANGE requests:queued: 0 -1
+```
+
+## 🛠️ Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for:
+- Development setup
+- Code style guidelines
+- Commit conventions
+- Pull request process
+
+## 📚 Documentation
+
+| Document | Purpose |
+|----------|---------|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development guide & conventions |
+| [STRUCTURE.md](STRUCTURE.md) | Architecture & module overview |
+| [ROOT_FOLDER_GUIDE.md](ROOT_FOLDER_GUIDE.md) | Root directory organization |
+| [REORG_COMPLETE.md](REORG_COMPLETE.md) | Reorganization reference |
+
+## 🔐 Security
+
+- All inter-service communication uses internal Docker network
+- Redis is not exposed to host (internal only)
+- Services authenticate via auth tokens
+- Environment variables for sensitive data
+
+## 🚢 Deployment
+
+### Production Build
+
+```bash
+# Build images
+docker compose -f infra/compose/docker-compose.dev.yml build --no-cache
+
+# Use production .env
+cp .env.example .env.prod
+# Edit .env.prod with production values
+```
+
+### Scaling
+
+Services can be scaled horizontally:
+- Multiple Pinger instances for faster job processing
+- Multiple Scanner Gateway instances for parallel scans
+- Redis handles queue distribution
+
+## 📊 Monitoring
+
+### Service Health
+
+```bash
+./dev.sh status            # Running containers
+docker compose logs -f     # Live logs
+```
+
+### Redis Metrics
+
+```bash
+docker compose exec redis redis-cli INFO
+```
+
+## 🐛 Troubleshooting
+
+### Services Won't Start
+
+1. Check logs: `./dev.sh logs`
+2. Verify network exists: `docker network ls`
+3. Check ports are available: `lsof -i :8000`
+
+### Import Errors
+
+1. Rebuild containers: `./dev.sh rebuild`
+2. Check PYTHONPATH is set in Dockerfiles
+3. Verify dependencies in requirements.txt
+
+### Redis Connection Failed
+
+1. Check Redis is running: `./dev.sh status`
+2. Verify REDIS_HOST is correct (default: redis)
+3. Check Redis healthcheck: `docker compose logs redis`
+
+### Can't Access Services
+
+1. Verify services are running: `./dev.sh status`
+2. Check ports: `curl http://localhost:8000/`
+3. Check Docker network: `docker network inspect blackflag`
+4. Create Docker Network: `docker network create blackflag`
+
+## 📞 Support
+
+- Review logs: `./dev.sh logs-<service>`
+- Check documentation in `docs/`
+- See GitHub issues for known problems
+- Ask in team Slack/chat
+
+## 📄 License
+
+[Add your license here]
+
+## 🤝 Contributing
+
+Contributions welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
 ---
+
+**Last Updated**: January 27, 2026  
+**Status**: ✅ Production-Ready
