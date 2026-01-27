@@ -10,10 +10,11 @@ MITIGATOR_SRC = PROJECT_ROOT / "packages" / "mitigator" / "src"
 if str(MITIGATOR_SRC) not in sys.path:
     sys.path.insert(0, str(MITIGATOR_SRC))
 
-from utils.logger import get_logger, setup_logging
 from mitigator.agents.enums import WorkflowName
 from mitigator.config.load_config import load_config
 from mitigator.workflows.factory import WorkflowFactory
+
+from utils.logger import get_logger, setup_logging
 
 
 async def main():

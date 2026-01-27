@@ -1,101 +1,101 @@
-# ========================================
-# DEVELOPMENT DOCKER COMPOSE
-# Faster rebuilds with volume mounts
-# ========================================
-
-networks:
-  blackflag:
-    external: true
-
 services:
-  target:
-    build: 
-      context: ./target
+  backend-api:
+    build:
+      context: ../../apps/backend-api
       dockerfile: Dockerfile
-    container_name: target
-    networks:
-      - blackflag
+    container_name: backend-api
+    env_file:
+      - ../../apps/backend-api/.env.dev
+    depends_on:
+      - redis
+      - scanner-gateway
     ports:
-      - "8080:80"
-      - "2222:22" 
-      - "3306:3306"
-      - "2121:21"
+      - "8000:8000"
+    networks: [appnet]
     restart: unless-stopped
-    # Mount vulnerable web files for quick updates
-    volumes:
-      - ./target/www:/var/www/html:rw
 
-  # ========================================
-  # REDIS CACHE (Development - Internal Only)
-  # ========================================
-  redis-cache:
-    build: 
-      context: ./infra/redis/redis
+  pinger:
+    build:
+      context: ../../services/pinger
       dockerfile: Dockerfile
-    container_name: redis-cache-dev
-    networks:
-      - blackflag
-    # ⭐ NO 'ports:' section - completely isolated!
-    # For debugging only, uncomment next 2 lines:
-    # ports:
-    #   - "6379:6379"  # Enable for Redis debugging tools
+    container_name: pinger
+    env_file:
+      - ../../services/pinger/.env.dev
+    depends_on:
+      - redis
+      - backend-api
+    networks: [appnet]
     restart: unless-stopped
+
+  scanner-gateway:
+    build:
+      context: ../../services/scanner-gateway
+      dockerfile: Dockerfile
+    container_name: scanner-gateway
+    env_file:
+      - ../../services/scanner-gateway/.env.dev
+    depends_on:
+      - redis
+    ports:
+      - "8100:8100"
+    networks: [appnet]
+    restart: unless-stopped
+
+  code-scan:
+    build:
+      context: ../../apps/code-scan/code-scan
+      dockerfile: Dockerfile
+    container_name: code-scan
+    ports:
+      - "5001:5001"
+    networks: [appnet]
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../../apps/frontend/frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    depends_on:
+      - backend-api
+    ports:
+      - "3000:80"
+    networks: [appnet]
+    restart: unless-stopped
+
+  redis:
+    build:
+      context: ../../infra/redis/redis
+      dockerfile: Dockerfile
+    container_name: redis
     volumes:
-      - redis-data-dev:/data
-      - redis-logs-dev:/var/log/redis
-      - ./infra/redis/redis/redis.conf:/etc/redis/redis.conf:ro  # Live config updates
+      - redis-data:/data
+    networks: [appnet]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 10s
-
-  backendv2:
-    build: 
-      context: ./services/scanner-gateway
-      dockerfile: Dockerfile
-    container_name: backendv2
-    networks:
-      - blackflag
-    ports:
-      - "8000:8000"
     restart: unless-stopped
-    depends_on:
-      - target
-      - redis-cache  # ← Add Redis dependency
-    cap_add:
-      - NET_ADMIN
-      - NET_RAW
-    environment:
-      - PYTHONPATH=/app
-      - UVICORN_RELOAD=true
-      # Redis Configuration
-      - REDIS_HOST=redis-cache
-      - REDIS_PORT=6379
-      - REDIS_DB=0
-      - REDIS_ENABLED=true
 
-  frontendv2:
-    build: 
-      context: ./apps/frontend/frontend
+  target:
+    build:
+      context: ../../target
       dockerfile: Dockerfile
-    container_name: frontendv2
-    networks:
-      - blackflag
+    container_name: target
     ports:
-      - "3000:80"
+      - "8080:80"
+      - "2222:22"
+      - "3306:3306"
+      - "2121:21"
+    networks: [appnet]
     restart: unless-stopped
-    depends_on:
-      - backendv2
+    volumes:
+      - ../../target/www:/var/www/html:rw
 
-# ========================================
-# VOLUMES FOR PERSISTENT DATA
-# ========================================
+networks:
+  appnet: {}
+
 volumes:
-  redis-data-dev:
-    name: blackflag_redis_data_dev
-  redis-logs-dev:
-    name: blackflag_redis_logs_dev
-
-# Networks are defined at the top (external: true)
+  redis-data: {}

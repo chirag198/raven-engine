@@ -3,96 +3,139 @@
 # Optimized for deployment
 # ========================================
 
-networks:
-  blackflag:
-    external: true
-
 services:
-  target:
+  backend-api:
     build:
-      context: ./target
+      context: ../../apps/backend-api
       dockerfile: Dockerfile
-    container_name: target
-    networks:
-      - blackflag
-      - default
+    container_name: backend-api
+    env_file:
+      - ../../apps/backend-api/.env
+    depends_on:
+      redis:
+        condition: service_healthy
+      scanner-gateway:
+        condition: service_started
     ports:
-      - "8080:80"
+      - "8000:8000"
+    networks: [appnet]
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
 
-  redis-cache:
+  pinger:
     build:
-      context: ./redis
+      context: ../../services/pinger
       dockerfile: Dockerfile
-    container_name: redis-cache
-    networks:
-      - blackflag
-    ports:
-      - "6379:6379"
+    container_name: pinger
+    env_file:
+      - ../../services/pinger/.env
+    depends_on:
+      redis:
+        condition: service_healthy
+      backend-api:
+        condition: service_started
+    networks: [appnet]
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  scanner-gateway:
+    build:
+      context: ../../services/scanner-gateway
+      dockerfile: Dockerfile
+    container_name: scanner-gateway
+    env_file:
+      - ../../services/scanner-gateway/.env
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "8100:8100"
+    networks: [appnet]
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    security_opt:
+      - no-new-privileges:true
+
+  code-scan:
+    build:
+      context: ../../apps/code-scan/code-scan
+      dockerfile: Dockerfile
+    container_name: code-scan
+    ports:
+      - "5001:5001"
+    networks: [appnet]
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - codeql-workspace:/workspace
+      - codeql-cache:/codeql-cache
+
+  frontend:
+    build:
+      context: ../../apps/frontend/frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    depends_on:
+      - backend-api
+    ports:
+      - "3000:80"
+    networks: [appnet]
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  redis:
+    build:
+      context: ../../infra/redis/redis
+      dockerfile: Dockerfile
+    container_name: redis
     volumes:
       - redis-data:/data
       - redis-logs:/var/log/redis
-      - ./redis/mocks:/mocks:ro
+    networks: [appnet]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 10s
+    restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     read_only: true
     tmpfs:
       - /tmp:noexec,nosuid,size=100m
 
-  backendv2:
+  target:
     build:
-      context: ./backend
+      context: ../../target
       dockerfile: Dockerfile
-    container_name: backendv2
-    networks:
-      - blackflag
+    container_name: target
     ports:
-      - "8000:8000"
-      - "5000:5000"
+      - "8080:80"
+      - "2222:22"
+      - "3306:3306"
+      - "2121:21"
+    networks: [appnet]
     restart: unless-stopped
-    depends_on:
-      - target
-      - redis-cache
-    volumes:
-      - ./redis/mocks:/app/mocks:ro
-    cap_add:
-      - NET_ADMIN
-      - NET_RAW
-    environment:
-      - REDIS_HOST=redis-12531.crce206.ap-south-1-1.ec2.cloud.redislabs.com
-      - REDIS_PORT=12531
-      - REDIS_USER=default
-      - REDIS_PASSWORD=Xk2rIW96T8ag95bsyV4q8HsnvWg4tZXL
-      - REDIS_DB=0
-      - REDIS_USE_SSL=false
-      - USE_MOCK_REQUESTS=false
+    security_opt:
+      - no-new-privileges:true
 
-  frontendv2:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: frontendv2
-    networks:
-      - blackflag
-    ports:
-      - "3000:80"
-    restart: unless-stopped
-    depends_on:
-      - backendv2
+networks:
+  appnet:
+    driver: bridge
 
 volumes:
   redis-data:
-    name: blackflag_redis_data
+    name: raven_redis_data
   redis-logs:
-    name: blackflag_redis_logs
+    name: raven_redis_logs
   codeql-workspace:
-    name: blackflag_codeql_workspace
+    name: raven_codeql_workspace
   codeql-cache:
-    name: blackflag_codeql_cache
+    name: raven_codeql_cache
