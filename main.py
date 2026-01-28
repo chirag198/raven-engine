@@ -1,24 +1,22 @@
 """Main entry point for RAVEN vulnerability mitigation system."""
 
 import asyncio
-import sys
-from pathlib import Path
 
-# Add mitigator package to path
-PROJECT_ROOT = Path(__file__).resolve().parent
-MITIGATOR_SRC = PROJECT_ROOT / "packages" / "mitigator" / "src"
-if str(MITIGATOR_SRC) not in sys.path:
-    sys.path.insert(0, str(MITIGATOR_SRC))
+from settings import BaseSettings
+from src.services.mitigator_gateway.mitigator.agents.enums import WorkflowName
+from src.services.mitigator_gateway.mitigator.config.load_config import load_config
+from src.services.mitigator_gateway.mitigator.workflows.factory import WorkflowFactory
+from src.utils.logger import get_logger, setup_logging
 
-from mitigator.agents.enums import WorkflowName
-from mitigator.config.load_config import load_config
-from mitigator.workflows.factory import WorkflowFactory
-
-from utils.logger import get_logger, setup_logging
+# # Add mitigator package to path
+# PROJECT_ROOT = Path(__file__).resolve().parent
+# MITIGATOR_SRC = PROJECT_ROOT / "packages" / "mitigator" / "src"
+# if str(MITIGATOR_SRC) not in sys.path:
+#     sys.path.insert(0, str(MITIGATOR_SRC))
 
 
 async def main():
-    """Execute the Test Engineer workflow for vulnerability mitigation."""
+    """FastAPI Application for the Raven Engine Application."""
     # Load configuration first
     config = load_config()
 
@@ -46,3 +44,24 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+
+
+# 
+from fastapi import FastAPI
+from scanners.factory import ScannerFactory
+
+app = FastAPI()
+
+
+@app.post("/scan")
+def scan(data: dict):
+    scan_type = data.get("scan_type")
+    target = data.get("target")
+
+    if not scan_type or not target:
+        return {"status": "error", "error": "scan_type or target missing"}
+
+    scanner = ScannerFactory.get_service(scan_type)
+
+    # ✅ DIRECT CALL
+    return scanner.scan(target=target, scan_type=scan_type)

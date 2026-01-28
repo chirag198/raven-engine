@@ -21,6 +21,7 @@ coverage/
 __pycache__/
 *.py[cod]
 *$py.class
+.ruff_cache
 
 # C extensions
 *.so
@@ -170,3 +171,4 @@ logs/
 input/
 output/
 staging/
+

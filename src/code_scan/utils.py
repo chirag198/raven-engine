@@ -56,8 +56,8 @@ def get_repo_info(repo_url: str) -> dict | None:
                     "size": data.get("size", 0),
                     "is_private": data.get("private", False),
                 }
-        except:
-            pass  # API call failed, return basic info
+        except Exception as e:
+            raise e  # API call failed, return basic info
 
         # Return basic info if API call fails
         return {"owner": owner, "name": repo, "full_name": f"{owner}/{repo}"}

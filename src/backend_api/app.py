@@ -9,7 +9,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-app = FastAPI(title="BlackFlag Security Scanner API")
+app = FastAPI(title="RAVEN Security Scanner API")
 
 
 app.add_middleware(
@@ -82,7 +82,7 @@ def scan_nmap(request: ScanRequest):
         result = service.scan(request.target, scan_type=request.scan_type)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @app.post("/api/web-vuln-scan", response_model=VulnerabilityResponse)
@@ -99,4 +99,4 @@ def web_vulnerability_scan(request: WebScanRequest):
             "results": result.get("results"),
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
