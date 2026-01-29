@@ -1,9 +1,9 @@
 import logging
 from typing import Any
 
-from pinger.nmap_result_transformer import transform_nmap_xml
-from scanners.base import BaseScanner
-from system_scanners.scanner import run_nmap_scan
+from src.infra.pinger.nmap_result_transformer import transform_nmap_xml
+from src.services.scanner_gateway.scanners.base import BaseScanner
+from src.services.scanner_gateway.scanners.system_scanners.scanner import run_nmap_scan
 
 logger = logging.getLogger(__name__)
 

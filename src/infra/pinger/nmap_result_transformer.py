@@ -1,6 +1,6 @@
 import xml.etree.ElementTree as ET
 
-from pinger.summary import compute_summary
+from src.infra.pinger.summary import compute_summary
 
 SERVICE_SEVERITY = {
     "ftp": "medium",

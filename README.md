@@ -2,6 +2,26 @@
 
 A distributed, modular security scanning and vulnerability remediation system using FastAPI, Redis, and LangChain agents.
 
+---
+
+## 📚 Architecture & Planning
+
+**For complete architecture documentation, design decisions, and implementation roadmap:**
+
+👉 **Read:** [ARCHITECTURE.md](ARCHITECTURE.md)
+
+This document covers:
+- Unified Scanner-Mitigator architecture
+- 5-year evolution roadmap (Service → Registry → Orchestrator → AI-Native)
+- Phase 1-4 implementation guide (3 weeks)
+- Component designs with code examples
+- AI Agent Orchestrator patterns for future scaling
+- Risk mitigation and design rationale
+
+**Reading time:** 30 min for overview, 60 min for complete understanding
+
+---
+
 ## 🎯 Overview
 
 Raven Engine provides an end-to-end vulnerability scanning pipeline:
@@ -97,6 +117,21 @@ Redis Queue (completed)
 ```
 
 ## 💻 Development
+
+## TODO
+
+
+|#	|Task|	Impact|
+|--|--|--|
+|1	|Standardize import paths	Fixes 30+ import errors; |enables refactoring
+2	Remove duplicate Backend/Scanner APIs	~150 lines of duplicated code
+3	Create missing src/common module	Unblocks agent initialization
+4	Flatten mitigator path hierarchy	From src/services/mitigator_gateway/mitigator/* → src/mitigator/*
+5	Refactor Settings config	Split into domain-specific configs
+6	Create service abstraction layer	Gateway between API and scanners
+7	Document module purposes	Add __init__.py docstrings
+
+
 
 ### View Logs
 
@@ -272,5 +307,4 @@ Contributions welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ---
 
-**Last Updated**: January 27, 2026  
-**Status**: ✅ Production-Ready
+

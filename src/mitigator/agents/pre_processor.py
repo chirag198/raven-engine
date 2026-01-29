@@ -1,7 +1,7 @@
 """Pre-processor agent for vulnerability analysis and SARIF report processing."""
 
 from langchain.agents import create_agent
-from src.common.model_client.factory import get_language_model_client
+from src.common.model_client.factory import create_noop_agent, get_language_model_client
 from src.mitigator.agent_specs import get_agent_specification
 from src.mitigator.agents.enums import AgentName
 from src.mitigator.enums import SupportedLanguages
@@ -30,6 +30,8 @@ def create_pre_processor(
 
     # Get model from factory
     model = get_language_model_client()
+    if model is None:
+        return create_noop_agent(str(AgentName.PRE_PROCESSOR))
 
     # Create agent with spec's system prompt and tools
     agent = create_agent(

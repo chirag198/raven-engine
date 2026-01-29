@@ -7,7 +7,7 @@ from typing import Any
 from jsonschema import ValidationError, validate
 from yaml import YAMLError, safe_load
 
-from utils.logger import get_logger
+from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 

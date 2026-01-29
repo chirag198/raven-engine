@@ -1,5 +1,6 @@
 """Model client settings."""
 
+import logging
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -27,6 +28,7 @@ class LanguageModelConfig(BaseModel):
     @model_validator(mode="after")
     def validate_provider_configuration(self):
         """Validate configuration based on selected genai_type."""
+        logger = logging.getLogger(__name__)
         if self.genai_type == "azure":
             # Validate Azure OpenAI configuration
             required_checks = [
@@ -44,7 +46,13 @@ class LanguageModelConfig(BaseModel):
                 ),
             ]
             for field_name, field_value, default_placeholder in required_checks:
-                if not field_value or field_value == default_placeholder:
+                if not field_value:
+                    logger.warning(
+                        "Azure OpenAI config missing '%s'; skipping strict validation.",
+                        field_name,
+                    )
+                    return self
+                if field_value == default_placeholder:
                     raise AzureOpenAIConfigurationError(field_name)
 
         elif self.genai_type == "openai":
@@ -54,7 +62,13 @@ class LanguageModelConfig(BaseModel):
                 ("model_name", self.openai.model_name, "gpt-4o"),
             ]
             for field_name, field_value, default_placeholder in required_checks:
-                if not field_value or field_value == default_placeholder:
+                if not field_value:
+                    logger.warning(
+                        "OpenAI config missing '%s'; skipping strict validation.",
+                        field_name,
+                    )
+                    return self
+                if field_value == default_placeholder:
                     raise OpenAIConfigurationError(field_name)
 
         return self

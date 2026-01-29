@@ -1,6 +1,6 @@
 import logging
 
-from scanners.base import BaseScanner
+from src.services.scanner_gateway.scanners.base import BaseScanner
 
 logger = logging.getLogger(__name__)
 

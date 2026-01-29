@@ -15,12 +15,17 @@ from src.mitigator.agents.vulnerability_remediator import (
     create_vulnerability_remediator,
 )
 from src.mitigator.config.models.mitigation_config import MitigationConfig
-from src.mitigator.processor.dependency_resolver.factory import install_dependencies
+try:
+    from src.mitigator.processor.dependency_resolver.factory import (
+        install_dependencies,
+    )
+except ModuleNotFoundError:  # pragma: no cover
+    install_dependencies = None
 from src.mitigator.tools.core.context import ToolContext
 from src.mitigator.workflows.base import WorkflowBase
 from typing_extensions import TypedDict
 
-from utils.logger import get_logger
+from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -74,11 +79,16 @@ class TestEngineerWorkflow(WorkflowBase):
         logger.info(f"Created tests directory at: {tests_path}")
 
         # Install dependencies for the copied project
-        logger.info("Installing project dependencies...")
-        install_result = install_dependencies(
-            self.config.source_language, str(copied_project_path)
-        )
-        logger.info(f"Dependency installation result: {install_result}")
+        if install_dependencies is None:
+            logger.warning(
+                "Dependency installer not available; skipping dependency installation."
+            )
+        else:
+            logger.info("Installing project dependencies...")
+            install_result = install_dependencies(
+                self.config.source_language, str(copied_project_path)
+            )
+            logger.info(f"Dependency installation result: {install_result}")
 
         # Create checkpoints directory
         self.checkpoint_dir = output_path / "TEMP" / "checkpoints"

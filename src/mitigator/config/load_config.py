@@ -9,8 +9,10 @@ from typing import Any
 import yaml
 from dotenv import load_dotenv
 
+from settings import Settings
+
 from src.mitigator.config.models.mitigation_config import MitigationConfig
-from utils.logger import get_logger
+from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -72,13 +74,15 @@ def _load_env(config_path: Path) -> None:
     FileNotFoundError
         If the .env file is not found at the expected location.
     """
-    env_file = config_path.parent / ".env"
+    root_env_file = config_path.parents[2] / ".env"
 
-    if env_file.exists():
-        load_dotenv(env_file)
-        logger.info(f"Successfully loaded environment variables from {env_file}")
+    if root_env_file.exists():
+        load_dotenv(root_env_file)
+        logger.info(
+            "Successfully loaded environment variables from %s", root_env_file
+        )
     else:
-        logger.warning(f".env file not found at {env_file}")
+        logger.warning("Central .env file not found at %s", root_env_file)
 
 
 def _parse_env(text: str) -> str:
@@ -127,4 +131,56 @@ def load_config() -> MitigationConfig:
     _load_env(config_path)
     config_text = _parse_env(config_text)
     config_data = _parse_yaml(config_text)
+    _apply_defaults(config_data)
     return MitigationConfig(**config_data)
+
+
+def _apply_defaults(config_data: dict[str, Any]) -> None:
+    """Apply defaults when environment placeholders are unresolved.
+
+    This prevents placeholder strings (e.g., ${VAR}) from causing validation
+    errors when .env is missing. Defaults are intentionally minimal and meant
+    for local/dev execution only.
+    """
+
+    def _is_placeholder(value: Any) -> bool:
+        if value is None:
+            return True
+        if isinstance(value, str):
+            return value == "" or "${" in value
+        return False
+
+    settings = Settings()
+
+    models = config_data.get("models", {})
+    if _is_placeholder(models.get("genai_type")):
+        models["genai_type"] = "openai"
+
+    openai = models.get("openai", {})
+    if _is_placeholder(openai.get("model_name")):
+        openai["model_name"] = "gpt-4o"
+    if _is_placeholder(openai.get("api_key")):
+        openai["api_key"] = settings.llm.openai_api_key or ""
+
+    azure = models.get("azure_openai", {})
+    if _is_placeholder(azure.get("api_base")):
+        azure["api_base"] = settings.llm.azure_openai_endpoint or ""
+    if _is_placeholder(azure.get("api_version")):
+        azure["api_version"] = ""
+    if _is_placeholder(azure.get("api_key")):
+        azure["api_key"] = settings.llm.azure_openai_api_key or ""
+    if _is_placeholder(azure.get("deployment_name")):
+        azure["deployment_name"] = ""
+
+    config_data["models"] = models
+
+    if _is_placeholder(config_data.get("source_language")):
+        config_data["source_language"] = "python"
+    if _is_placeholder(config_data.get("mitigation_input_path")):
+        config_data["mitigation_input_path"] = "input/vulnerable_project"
+    if _is_placeholder(config_data.get("sarif_report_path")):
+        config_data["sarif_report_path"] = "input/vulnerabilities_report.sarif"
+    if _is_placeholder(config_data.get("mitigation_output_path")):
+        config_data["mitigation_output_path"] = "output"
+    if _is_placeholder(config_data.get("log_level")):
+        config_data["log_level"] = settings.logging.level

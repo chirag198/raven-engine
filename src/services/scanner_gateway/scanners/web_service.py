@@ -1,14 +1,26 @@
 import logging
 from typing import Any
 
-from scanners.base import BaseScanner
-from web_scanners.config_checker import check_config_exposure
-from web_scanners.directory_scanner import run_directory_scan
-from web_scanners.header_checker import check_security_headers
-from web_scanners.nikto_scanner import run_nikto_scan
-from web_scanners.source_analyzer import analyze_source_code
-from web_scanners.sqlmap_scanner import run_sqlmap_scan
-from web_scanners.xss_tester import run_xss_test
+from src.services.scanner_gateway.scanners.base import BaseScanner
+from src.services.scanner_gateway.scanners.web_scanners.config_checker import (
+    check_config_exposure,
+)
+from src.services.scanner_gateway.scanners.web_scanners.directory_scanner import (
+    run_directory_scan,
+)
+from src.services.scanner_gateway.scanners.web_scanners.header_checker import (
+    check_security_headers,
+)
+from src.services.scanner_gateway.scanners.web_scanners.nikto_scanner import (
+    run_nikto_scan,
+)
+from src.services.scanner_gateway.scanners.web_scanners.source_analyzer import (
+    analyze_source_code,
+)
+from src.services.scanner_gateway.scanners.web_scanners.sqlmap_scanner import (
+    run_sqlmap_scan,
+)
+from src.services.scanner_gateway.scanners.web_scanners.xss_tester import run_xss_test
 
 logger = logging.getLogger(__name__)
 

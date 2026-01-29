@@ -1,6 +1,6 @@
-from scanners.code_service import CodeScannerService
-from scanners.system_service import SystemScannerService
-from scanners.web_service import WebScannerService
+from src.services.scanner_gateway.scanners.code_service import CodeScannerService
+from src.services.scanner_gateway.scanners.system_service import SystemScannerService
+from src.services.scanner_gateway.scanners.web_service import WebScannerService
 
 
 class ScannerFactory:

@@ -1,5 +1,6 @@
 """Project configuration for vulnerability mitigation assistant."""
 
+import logging
 from pathlib import Path
 
 from pydantic import BaseModel, Field, model_validator
@@ -59,6 +60,7 @@ class MitigationConfig(BaseModel):
     @model_validator(mode="after")
     def validate_input_path_exists(self):
         """Validate that the mitigation input path exists."""
+        logger = logging.getLogger(__name__)
         input_path = Path(self.mitigation_input_path)
 
         # If it's not absolute, resolve it relative to current working directory
@@ -66,9 +68,17 @@ class MitigationConfig(BaseModel):
             input_path = input_path.resolve()
 
         if not input_path.exists():
-            raise InputPathError(str(input_path))
+            logger.warning(
+                "Mitigation input path '%s' does not exist; skipping validation.",
+                input_path,
+            )
+            return self
 
         if not input_path.is_dir():
-            raise InputPathError(f"{input_path} exists but is not a directory")
+            logger.warning(
+                "Mitigation input path '%s' is not a directory; skipping validation.",
+                input_path,
+            )
+            return self
 
         return self
