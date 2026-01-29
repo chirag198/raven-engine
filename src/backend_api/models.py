@@ -70,3 +70,13 @@ class MitigationResponse(BaseModel):
     message: str
     output_path: str | None = None
     checkpoint_path: str | None = None
+
+
+class AIReadinessResponse(BaseModel):
+    """AI system readiness check response."""
+
+    ready: bool
+    provider: str
+    model: str
+    message: str
+    error: str | None = None

@@ -9,6 +9,7 @@ import uuid
 from fastapi import APIRouter, HTTPException
 
 from src.backend_api.models import (
+    AIReadinessResponse,
     MitigationRequest,
     MitigationResponse,
     ScanRequest,
@@ -34,6 +35,67 @@ def root() -> dict[str, Any]:
         "version": "1.0",
         "tools": ["nmap", "nikto", "sqlmap", "dirb"],
     }
+
+
+@router.get("/api/ai-readiness", response_model=AIReadinessResponse, tags=["health"])
+def ai_readiness() -> dict[str, Any]:
+    """Check if the AI system is ready and the LLM is working.
+
+    Returns:
+        AI readiness status with provider info and test result.
+    """
+    from src.common.model_client.factory import get_language_model_client
+    from settings import Settings
+
+    try:
+        # Get current configuration
+        config = Settings()
+        provider = config.llm.provider
+        model = config.llm.model
+
+        # Attempt to initialize the LLM
+        llm = get_language_model_client()
+
+        if llm is None:
+            logger.warning("AI readiness check failed: No LLM provider available")
+            return {
+                "ready": False,
+                "provider": provider,
+                "model": model,
+                "message": "No LLM provider available",
+                "error": "Failed to initialize any LLM provider",
+            }
+
+        # Try to invoke the LLM with a simple test
+        try:
+            test_prompt = "Respond with 'OK' only."
+            response = llm.invoke(test_prompt)
+            logger.info(f"AI readiness check passed: {type(llm).__name__} (model: {model})")
+            return {
+                "ready": True,
+                "provider": provider,
+                "model": model,
+                "message": f"✅ AI system is ready using {type(llm).__name__}",
+                "error": None,
+            }
+        except Exception as e:
+            logger.error(f"AI readiness check failed - LLM invocation error: {e}")
+            return {
+                "ready": False,
+                "provider": provider,
+                "model": model,
+                "message": "LLM initialized but invocation failed",
+                "error": str(e),
+            }
+    except Exception as e:
+        logger.error(f"AI readiness check failed: {e}")
+        return {
+            "ready": False,
+            "provider": "unknown",
+            "model": "unknown",
+            "message": "Failed to check AI readiness",
+            "error": str(e),
+        }
 
 
 @router.post("/api/scan", tags=["scanning"])
