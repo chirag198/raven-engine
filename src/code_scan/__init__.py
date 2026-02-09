@@ -1,1 +1,0 @@
-"""Code scanning service package."""

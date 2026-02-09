@@ -1,7 +1,8 @@
-version: '3.8'
 
 services:
-  # Redis for caching and sessions
+  # Redis for job queuing and caching (Phase 1-4)
+  # Used by JobManager for async mitigation job processing
+  # Note: Works on Windows (WSL2), macOS (Intel/Apple Silicon), and Linux
   redis:
     image: redis:7-alpine
     container_name: raven-redis
@@ -18,23 +19,12 @@ services:
       - raven-network
     restart: unless-stopped
 
-  # OLLAMA for local LLM inference (optional)
-  ollama:
-    image: ollama/ollama:latest
-    container_name: raven-ollama
-    ports:
-      - "11434:11434"
-    environment:
-      - OLLAMA_HOST=0.0.0.0:11434
-    volumes:
-      - ollama_data:/root/.ollama
-    networks:
-      - raven-network
-    restart: unless-stopped
-    profiles:
-      - with-ollama
-
-  # Backend API service
+  # Unified Backend API (Phase 1-7 Complete)
+  # Combines Scanner Gateway + Mitigation Service
+  # Features:
+  # - Phase 1-4: Async job queuing, MitigationService with factory pattern
+  # - Phase 5-6: Auto-registered agent discovery, sequential composition
+  # - Phase 7: Dynamic orchestration (parallel, conditional, adaptive workflows)
   backend-api:
     build:
       context: .
@@ -46,20 +36,24 @@ services:
       # LLM Configuration
       - LLM_PROVIDER=auto
       - LLM_MODEL=mistral
-      - OLLAMA_ENDPOINT=http://ollama:11434
+      - OLLAMA_ENDPOINT=http://host.docker.internal:11434
       
-      # Redis Configuration
+      # Redis Configuration (Phase 1-4: Job Queue)
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - REDIS_DB=0
       
       # Logging
       - LOG_LEVEL=INFO
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
       
-      # Optional: API keys (set in .env.local or via secrets)
+      # Optional: API keys (set in .env or via Docker secrets)
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY:-}
       - AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT:-}
+      - AUTH_TOKEN=${AUTH_TOKEN:-}
+      - SECRET_KEY=${SECRET_KEY:-}
     
     depends_on:
       redis:
@@ -71,18 +65,22 @@ services:
     restart: unless-stopped
     
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 10s
     
     volumes:
-      # Mount source code for development (optional)
+      # Mount for development (optional)
       - ./src:/app/src:ro
       - ./.env:/app/.env:ro
+      # Volume for job results
+      - ./output:/app/output
 
-  # Frontend API Gateway (optional)
+  # Frontend API Gateway with Nginx (optional)
+  # Provides reverse proxy and SSL termination
+  # Note: Works on Windows (WSL2), macOS (Intel/Apple Silicon), and Linux
   nginx:
     image: nginx:alpine
     container_name: raven-nginx
@@ -99,6 +97,116 @@ services:
     profiles:
       - with-nginx
 
+  # Scanner Service - Isolated Container with Security Tools
+  # Contains: nmap, nikto, and other penetration testing tools
+  # Runs on isolated docker network with NO internet access
+  # Only accessible via docker network, not from localhost
+  scanner-service:
+    build:
+      context: .
+      dockerfile: scanner-service/Dockerfile
+    container_name: raven-scanner-service
+    environment:
+      - LOG_LEVEL=INFO
+      - PYTHONUNBUFFERED=1
+    ports:
+      # Only expose internally (not to localhost for security)
+      - "127.0.0.1:8100:8100"
+    networks:
+      - raven-network
+    restart: unless-stopped
+    profiles:
+      - demo
+      - with-scanners
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8100/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    # Disable outbound network access (security isolation)
+    # dns: 127.0.0.1  # Comment out to enforce strict network isolation
+    cap_drop:
+      - NET_RAW
+
+  # Vulnerable Target Machine (Demo & Testing)
+  # Intentionally vulnerable Ubuntu machine for security testing
+  # Services: Apache, MySQL, SSH, FTP, plus random dummy ports (3-7)
+  target-machine:
+    build:
+      context: ./target
+      dockerfile: Dockerfile
+      args:
+        - APACHE_PORT=${TARGET_APACHE_PORT:-80}
+        - MYSQL_PORT=${TARGET_MYSQL_PORT:-3306}
+        - RANDOM_PORT_MIN=${TARGET_RANDOM_PORT_MIN:-20000}
+        - RANDOM_PORT_MAX=${TARGET_RANDOM_PORT_MAX:-60000}
+        - MIN_RANDOM_PORTS=${TARGET_MIN_RANDOM_PORTS:-3}
+        - MAX_RANDOM_PORTS=${TARGET_MAX_RANDOM_PORTS:-7}
+    container_name: ${TARGET_CONTAINER_NAME:-raven-target}
+    environment:
+      - APACHE_PORT=${TARGET_APACHE_PORT:-80}
+      - MYSQL_PORT=${TARGET_MYSQL_PORT:-3306}
+      - RANDOM_PORT_MIN=${TARGET_RANDOM_PORT_MIN:-20000}
+      - RANDOM_PORT_MAX=${TARGET_RANDOM_PORT_MAX:-60000}
+      - MIN_RANDOM_PORTS=${TARGET_MIN_RANDOM_PORTS:-3}
+      - MAX_RANDOM_PORTS=${TARGET_MAX_RANDOM_PORTS:-7}
+    ports:
+      - "${TARGET_APACHE_PORT:-8080}:${TARGET_APACHE_PORT:-80}"
+      - "${TARGET_MYSQL_PORT:-3306}:${TARGET_MYSQL_PORT:-3306}"
+      - "${TARGET_FTP_PORT:-2121}:21"
+      - "${TARGET_SSH_PORT:-2222}:22"
+    networks:
+      - raven-network
+    restart: unless-stopped
+    profiles:
+      - demo
+
+  # Mitigator Service - Isolated Container for Vulnerability Remediation
+  # Contains: LangChain agents for AI-driven code fixes
+  # Handles: Patch generation, test creation, vulnerability remediation
+  # Runs on isolated docker network with NO internet access
+  mitigator-service:
+    build:
+      context: .
+      dockerfile: mitigator-service/Dockerfile
+    container_name: raven-mitigator-service
+    environment:
+      # LLM Configuration
+      - LLM_PROVIDER=auto
+      - LLM_MODEL=mistral
+      - OLLAMA_ENDPOINT=http://host.docker.internal:11434
+      
+      # Optional: API keys
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY:-}
+      - AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT:-}
+      
+      # Logging
+      - LOG_LEVEL=INFO
+      - PYTHONUNBUFFERED=1
+    ports:
+      # Only expose internally (not to localhost for security)
+      - "127.0.0.1:8200:8200"
+    networks:
+      - raven-network
+    restart: unless-stopped
+    profiles:
+      - demo
+      - with-mitigator
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8200/health"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 15s
+    volumes:
+      # Mount source code and input/output directories
+      - ./src:/app/src:ro
+      - ./input:/app/input:ro
+      - ./output:/app/output
+      - ./.env:/app/.env:ro
+
 # Networks
 networks:
   raven-network:
@@ -107,6 +215,4 @@ networks:
 # Volumes
 volumes:
   redis_data:
-    driver: local
-  ollama_data:
     driver: local

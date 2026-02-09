@@ -16,11 +16,7 @@ import redis
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_REDIS_HOST = "redis-12531.crce206.ap-south-1-1.ec2.cloud.redislabs.com"
-DEFAULT_REDIS_PORT = 12531
-DEFAULT_REDIS_USER = "default"
-DEFAULT_REDIS_PASSWORD = "Xk2rIW96T8ag95bsyV4q8HsnvWg4tZXL"
-DEFAULT_USE_SSL = False
+# Use settings instead of hardcoding
 BOOLEAN_TRUE = {"1", "true", "yes", "on"}
 
 
@@ -58,28 +54,22 @@ class RedisClient:
         password: str | None = None,
         use_ssl: bool | None = None,
     ):
-        # Use environment variables, then defaults
-        self.host = host or os.getenv("REDIS_HOST", DEFAULT_REDIS_HOST)
-        self.port = int(
-            port if port is not None else os.getenv("REDIS_PORT", DEFAULT_REDIS_PORT)
-        )
-        self.db = int(db if db is not None else os.getenv("REDIS_DB", 0))
-        self.username = (
-            username
-            if username is not None
-            else os.getenv("REDIS_USER", DEFAULT_REDIS_USER)
-        )
-        self.password = (
-            password
-            if password is not None
-            else os.getenv("REDIS_PASSWORD", DEFAULT_REDIS_PASSWORD)
-        )
+        # Use settings from Pydantic config, then environment variables, then function params
+        from settings import Settings
+        
+        settings = Settings()
+        
+        self.host = host or os.getenv("REDIS_HOST") or settings.redis.host
+        self.port = port or int(os.getenv("REDIS_PORT") or settings.redis.port)
+        self.db = db or int(os.getenv("REDIS_DB") or settings.redis.db)
+        self.username = username or os.getenv("REDIS_USER") or settings.redis.user
+        self.password = password or os.getenv("REDIS_PASSWORD") or settings.redis.password
         self.use_ssl = (
             use_ssl
             if use_ssl is not None
-            else _as_bool(os.getenv("REDIS_USE_SSL"), DEFAULT_USE_SSL)
+            else _as_bool(os.getenv("REDIS_USE_SSL"), settings.redis.use_ssl)
         )
-        self.ssl_cert_reqs = os.getenv("REDIS_SSL_CERT_REQS", "none")
+        self.ssl_cert_reqs = os.getenv("REDIS_SSL_CERT_REQS", settings.redis.ssl_cert_reqs)
 
         self.client: redis.Redis | None = None
         self.TTL_48_HOURS = 48 * 60 * 60

@@ -45,62 +45,62 @@ class ScanService:
     @classmethod
     def execute_scan(
         cls,
-        scan_type: str,
+        category: str,
         target: str,
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Execute a scan operation.
 
         Args:
-            scan_type: Type of scan (system, web, code, etc.).
+            category: Category of scan (system, web, code, etc.).
             target: Target to scan (URL, IP, file path, etc.).
-            **kwargs: Additional scanner-specific options.
+            **kwargs: Additional scanner-specific options (e.g., scan_type variant).
 
         Returns:
             Scan results as a dictionary.
 
         Raises:
-            ValueError: If scan_type is not supported.
+            ValueError: If category is not supported.
             Exception: If scan execution fails (from scanner).
 
         Example:
             result = ScanService.execute_scan(
-                scan_type="web",
+                category="web",
                 target="http://example.com"
             )
         """
-        logger.info(f"Executing {scan_type} scan on {target}")
+        logger.info(f"Executing {category} scan on {target}")
 
         # Validate scan type
-        if not cls.is_valid_scan_type(scan_type):
-            logger.error(f"Invalid scan type: {scan_type}")
+        if not cls.is_valid_scan_type(category):
+            logger.error(f"Invalid scan type: {category}")
             raise ValueError(
-                f"Invalid scan type: {scan_type}. "
+                f"Invalid scan type: {category}. "
                 f"Supported types: {', '.join(cls.ALL_SCAN_TYPES)}"
             )
 
         # Get scanner and execute
         try:
-            scanner = ScannerFactory.get_service(scan_type)
+            scanner = ScannerFactory.get_service(category)
             logger.debug(f"Using scanner: {scanner.__class__.__name__}")
             result = scanner.scan(target=target, **kwargs)
-            logger.info(f"✅ {scan_type} scan completed successfully")
+            logger.info(f"✅ {category} scan completed successfully")
             return result
         except Exception as e:
-            logger.error(f"❌ {scan_type} scan failed: {e}", exc_info=True)
+            logger.error(f"❌ {category} scan failed: {e}", exc_info=True)
             raise
 
     @classmethod
     def execute_system_scan(
         cls,
         target: str,
-        scan_type: str = "system-quick",
+        variant: str = "system-quick",
     ) -> dict[str, Any]:
         """Execute a system/network scan.
 
         Args:
             target: Target IP, hostname, or network range.
-            scan_type: System scan variant (quick, full, vuln).
+            variant: System scan variant (quick, full, vuln).
 
         Returns:
             System scan results.
@@ -108,7 +108,7 @@ class ScanService:
         Raises:
             Exception: If scan fails.
         """
-        return cls.execute_scan("system", target, scan_type=scan_type)
+        return cls.execute_scan("system", target, scan_type=variant)
 
     @classmethod
     def execute_web_scan(

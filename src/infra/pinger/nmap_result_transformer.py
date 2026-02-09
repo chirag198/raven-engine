@@ -24,7 +24,47 @@ def infer_severity(service: str, port: int) -> str:
 
 
 def transform_nmap_xml(xml_output: str, target: str) -> dict:
-    root = ET.fromstring(xml_output)
+    """Transform nmap XML output into vulnerability report format.
+    
+    Args:
+        xml_output: nmap XML output as string
+        target: Target that was scanned
+        
+    Returns:
+        Dictionary with scan results or error info
+    """
+    # Handle error cases where xml_output is not XML
+    if not xml_output or not xml_output.strip().startswith("<"):
+        # nmap failed or produced no XML output
+        error_msg = xml_output if xml_output else "No output from nmap"
+        
+        # Check for common error conditions
+        if "nmap" in error_msg.lower() and ("not found" in error_msg.lower() or "error" in error_msg.lower()):
+            return {
+                "status": "error",
+                "error": "nmap is not installed or not available in PATH",
+                "message": "Install nmap: brew install nmap (macOS) or apt install nmap (Linux)",
+                "target": target,
+                "scanType": "system-full",
+            }
+        
+        return {
+            "status": "error",
+            "error": "Invalid nmap output",
+            "details": error_msg,
+            "target": target,
+            "scanType": "system-full",
+        }
+    
+    try:
+        root = ET.fromstring(xml_output)
+    except ET.ParseError as e:
+        return {
+            "status": "error",
+            "error": f"Failed to parse nmap XML: {str(e)}",
+            "target": target,
+            "scanType": "system-full",
+        }
 
     scanner_vulns: list[dict] = []
     all_vulns: list[dict] = []

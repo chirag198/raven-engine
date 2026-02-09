@@ -20,7 +20,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="RAVEN Security Scanner API",
         description="Distributed security scanning and vulnerability remediation",
-        version="1.0.0",
+        version="2.0.0",
     )
 
     # Add CORS middleware
@@ -34,6 +34,17 @@ def create_app() -> FastAPI:
 
     # Include routes
     app.include_router(router)
+
+    # Register all agents on startup (Phase 5-6)
+    @app.on_event("startup")
+    async def startup_event():
+        """Initialize agent registry and register all agents."""
+        try:
+            from src.common.agents.implementations import register_all_agents
+            register_all_agents()
+            logger.info("✅ Agent registry initialized with all built-in agents")
+        except Exception as e:
+            logger.error(f"Failed to initialize agent registry: {e}", exc_info=True)
 
     logger.info("✅ Backend API initialized")
     return app

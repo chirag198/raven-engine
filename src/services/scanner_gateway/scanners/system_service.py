@@ -1,29 +1,89 @@
 import logging
+import os
 from typing import Any
+
+import requests
 
 from src.infra.pinger.nmap_result_transformer import transform_nmap_xml
 from src.services.scanner_gateway.scanners.base import BaseScanner
-from src.services.scanner_gateway.scanners.system_scanners.scanner import run_nmap_scan
 
 logger = logging.getLogger(__name__)
 
 
 class SystemScannerService(BaseScanner):
-    """High-level service for system (network/host) scanning."""
+    """High-level service for system (network/host) scanning.
+    
+    Uses remote Scanner Service container via HTTP API.
+    Connects to scanner-service:8100 on internal docker network.
+    """
+    
+    # Scanner service endpoint - set to localhost for testing, scanner-service for docker
+    SCANNER_SERVICE_URL = os.getenv(
+        "SCANNER_SERVICE_URL",
+        "http://scanner-service:8100"  # Docker network
+    )
 
     def scan(self, target: str, scan_type: str = "system-full") -> Any:
+        """Execute system scan via remote Scanner Service.
+        
+        Args:
+            target: Target IP, hostname, or network range
+            scan_type: Scan type (quick, full, vuln)
+            
+        Returns:
+            Scan results as dictionary
+        """
         logger.info("SystemScannerService: scanning %s (%s)", target, scan_type)
 
         try:
-            # Always run full scan for system-full
-            raw_xml = run_nmap_scan(target, "full")
-
-            # ✅ STEP 6 (THIS IS CORRECT)
+            # Map scan_type to nmap variant
+            nmap_type = "quick" if "quick" in scan_type.lower() else "full"
+            
+            # Call remote scanner service
+            logger.debug(f"Calling scanner service: {self.SCANNER_SERVICE_URL}/scan/nmap")
+            
+            response = requests.post(
+                f"{self.SCANNER_SERVICE_URL}/scan/nmap",
+                json={"target": target, "scan_type": nmap_type},
+                timeout=620,  # 10+ minutes for full scans
+            )
+            
+            response.raise_for_status()
+            scan_result = response.json()
+            
+            # Extract XML output from scanner service response
+            raw_xml = scan_result.get("output", "")
+            
+            # Transform nmap XML to vulnerability report
             final_results = transform_nmap_xml(xml_output=raw_xml, target=target)
-
-            # ✅ RETURN AS-IS (NO WRAPPING)
+            
             return final_results
 
+        except requests.exceptions.ConnectionError as e:
+            logger.error(f"Cannot connect to scanner service at {self.SCANNER_SERVICE_URL}: {e}")
+            return {
+                "status": "error",
+                "error": f"Scanner service unavailable: {str(e)}",
+                "message": "Ensure scanner-service is running in docker and accessible",
+                "target": target,
+                "scanType": scan_type,
+            }
+        except requests.exceptions.Timeout:
+            logger.error("Scanner service request timeout")
+            return {
+                "status": "error",
+                "error": "Scan timeout",
+                "target": target,
+                "scanType": scan_type,
+            }
+        except requests.exceptions.HTTPError as e:
+            logger.error(f"Scanner service error: {e.response.status_code}")
+            return {
+                "status": "error",
+                "error": f"Scanner service error: {str(e)}",
+                "target": target,
+                "scanType": scan_type,
+            }
         except Exception as e:
             logger.exception("System scan error")
             return {

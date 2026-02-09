@@ -2,10 +2,13 @@
 
 import asyncio
 import logging
+import os
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 import uuid
 
+import requests
 from fastapi import APIRouter, HTTPException
 
 from src.backend_api.models import (
@@ -17,6 +20,8 @@ from src.backend_api.models import (
     WebScanRequest,
 )
 from src.services.scanner_gateway.service import ScanService
+from src.services.mitigator_gateway.service import MitigationService
+from src.common.job_queue import get_job_manager
 from src.mitigator.workflows.factory import WorkflowFactory
 from src.mitigator.config.models.mitigation_config import MitigationConfig
 from src.mitigator.enums import SupportedLanguages
@@ -27,13 +32,24 @@ router = APIRouter()
 
 
 @router.get("/", tags=["health"])
-def root() -> dict[str, Any]:
-    """Health check and service information."""
+async def root() -> dict[str, Any]:
+    """Health check and service information, including redis and job queue."""
+    job_manager = get_job_manager()
+    job_queue_health = job_manager.is_healthy()
+
     return {
         "status": "operational",
         "service": "RAVEN Security Scanner API",
-        "version": "1.0",
+        "version": "2.0.0",
         "tools": ["nmap", "nikto", "sqlmap", "dirb"],
+        "redis": {
+            "connected": job_queue_health.get("redis_connected", False),
+            "healthy": job_queue_health.get("healthy", False),
+        },
+        "job_queue": {
+            "available": job_queue_health.get("job_queue_available", False),
+        },
+        "timestamp": datetime.now().isoformat(),
     }
 
 
@@ -116,7 +132,7 @@ def scan_nmap(request: ScanRequest) -> dict[str, Any]:
     try:
         result = ScanService.execute_system_scan(
             target=request.target,
-            scan_type=request.scan_type,
+            variant=request.scan_type,
         )
         return result
     except ValueError as e:
@@ -156,22 +172,30 @@ def web_vulnerability_scan(request: WebScanRequest) -> dict[str, Any]:
 
 
 @router.post("/api/mitigate", response_model=MitigationResponse, tags=["mitigation"])
-async def mitigate_vulnerabilities(request: MitigationRequest) -> dict[str, Any]:
-    """Execute vulnerability mitigation workflow.
+async def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
+    """Submit vulnerability mitigation job.
+
+    Forwards request to Mitigator Service microservice (port 8200).
+    Jobs are queued asynchronously. API returns immediately with job_id.
+    Client polls /api/jobs/{job_id} to check status and retrieve results.
 
     Args:
-        request: Mitigation request with SARIF report path and source code path.
+        request: Mitigation request with target, vulnerabilities, options.
 
     Returns:
-        Mitigation workflow status and output path.
+        Job submission response with job_id.
 
     Raises:
-        HTTPException: If mitigation execution fails.
+        HTTPException: If request validation fails or service unavailable.
     """
-    workflow_id = str(uuid.uuid4())
-    logger.info(f"Mitigation workflow requested: {workflow_id}")
-    logger.info(f"  SARIF: {request.sarif_report_path}")
-    logger.info(f"  Source: {request.source_code_path}")
+    mitigator_service_url = os.getenv(
+        "MITIGATOR_SERVICE_URL",
+        "http://mitigator-service:8200"  # Docker network
+    )
+
+    job_id = str(uuid.uuid4())
+    logger.info(f"Mitigation job submitted: {job_id}")
+    logger.info(f"  Target: {request.sarif_report_path}")
     logger.info(f"  Language: {request.source_language}")
 
     try:
@@ -184,44 +208,137 @@ async def mitigate_vulnerabilities(request: MitigationRequest) -> dict[str, Any]
         if not source_path.exists():
             raise ValueError(f"Source code path not found: {request.source_code_path}")
 
-        # Create mitigation config
-        output_path = Path(request.output_path) / workflow_id
-        output_path.mkdir(parents=True, exist_ok=True)
+        # Prepare job payload for mitigator service
+        job_payload = {
+            "sarif_report_path": str(sarif_path),
+            "source_code_path": str(source_path),
+            "source_language": request.source_language,
+            "output_path": request.output_path,
+        }
 
-        # Load default config which will handle environment variables
-        from src.mitigator.config.load_config import load_config
-        default_config = load_config()
+        # Call mitigator service via HTTP
+        logger.debug(f"Calling mitigator service: {mitigator_service_url}/mitigate")
 
-        config = MitigationConfig(
-            models=default_config.models,
-            source_language=request.source_language,
-            mitigation_input_path=str(source_path),
-            sarif_report_path=str(sarif_path),
-            mitigation_output_path=str(output_path),
-            log_level="INFO",
+        response = requests.post(
+            f"{mitigator_service_url}/mitigate",
+            json=job_payload,
+            timeout=30,
         )
 
-        # Execute workflow asynchronously
-        await WorkflowFactory.execute_workflow(
-            workflow_name="test_engineer",
-            config=config,
-        )
+        response.raise_for_status()
+        mitigator_response = response.json()
 
-        checkpoint_path = output_path / "TEMP" / "checkpoints" / "workflow.db"
+        # Extract job_id from mitigator service response
+        mitigator_job_id = mitigator_response.get("job_id", job_id)
+        status = mitigator_response.get("status", "queued")
 
-        logger.info(f"Mitigation workflow completed: {workflow_id}")
+        logger.info(f"Job {mitigator_job_id} queued successfully in mitigator service")
 
         return {
-            "status": "success",
-            "workflow_id": workflow_id,
-            "message": "Vulnerability mitigation workflow completed successfully",
-            "output_path": str(output_path),
-            "checkpoint_path": str(checkpoint_path) if checkpoint_path.exists() else None,
+            "status": status,
+            "workflow_id": mitigator_job_id,
+            "message": mitigator_response.get("message", "Mitigation job submitted successfully"),
+            "output_path": None,
+            "checkpoint_path": None,
         }
 
     except ValueError as e:
         logger.error(f"Invalid mitigation request: {e}")
         raise HTTPException(status_code=400, detail=str(e)) from e
+    except requests.exceptions.ConnectionError as e:
+        logger.error(f"Cannot connect to mitigator service at {mitigator_service_url}: {e}")
+        raise HTTPException(
+            status_code=503,
+            detail=f"Mitigator service unavailable: {str(e)}"
+        ) from e
+    except requests.exceptions.Timeout:
+        logger.error("Mitigator service request timeout")
+        raise HTTPException(
+            status_code=504,
+            detail="Mitigator service timeout"
+        ) from None
+    except requests.exceptions.HTTPError as e:
+        logger.error(f"Mitigator service error: {e.response.status_code}")
+        raise HTTPException(
+            status_code=e.response.status_code,
+            detail=f"Mitigator service error: {e.response.text}"
+        ) from e
     except Exception as e:
-        logger.error(f"Mitigation workflow failed: {e}")
+        logger.error(f"Failed to submit mitigation job: {e}")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.get("/api/jobs/{job_id}", tags=["jobs"])
+async def get_job_status(job_id: str) -> dict[str, Any]:
+    """Get status of a submitted job.
+
+    Queries Mitigator Service for job status. Returns current state
+    and results if completed.
+
+    Args:
+        job_id: Job identifier from submission response.
+
+    Returns:
+        Job status with current state and results (if completed).
+
+    Raises:
+        HTTPException: If job not found.
+    """
+    mitigator_service_url = os.getenv(
+        "MITIGATOR_SERVICE_URL",
+        "http://mitigator-service:8200"  # Docker network
+    )
+
+    logger.debug(f"Job status requested: {job_id}")
+
+    try:
+        # Query mitigator service for job status
+        logger.debug(f"Calling mitigator service: {mitigator_service_url}/mitigate/status/{job_id}")
+
+        response = requests.get(
+            f"{mitigator_service_url}/mitigate/status/{job_id}",
+            timeout=10,
+        )
+
+        if response.status_code == 404:
+            logger.warning(f"Job not found: {job_id}")
+            raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+
+        response.raise_for_status()
+        job_status = response.json()
+
+        return {
+            "job_id": job_id,
+            "status": job_status.get("status", "unknown"),
+            "created_at": job_status.get("timestamp"),
+            "started_at": job_status.get("started_at"),
+            "completed_at": job_status.get("completed_at"),
+            "result": job_status.get("result"),
+            "error": job_status.get("error"),
+        }
+
+    except requests.exceptions.ConnectionError as e:
+        logger.error(f"Cannot connect to mitigator service at {mitigator_service_url}: {e}")
+        raise HTTPException(
+            status_code=503,
+            detail=f"Mitigator service unavailable: {str(e)}"
+        ) from e
+    except requests.exceptions.Timeout:
+        logger.error("Mitigator service request timeout")
+        raise HTTPException(
+            status_code=504,
+            detail="Mitigator service timeout"
+        ) from None
+    except requests.exceptions.HTTPError as e:
+        if e.response.status_code == 404:
+            raise HTTPException(status_code=404, detail=f"Job {job_id} not found") from e
+        logger.error(f"Mitigator service error: {e.response.status_code}")
+        raise HTTPException(
+            status_code=e.response.status_code,
+            detail=f"Mitigator service error: {e.response.text}"
+        ) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to get job status {job_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e

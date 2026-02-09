@@ -151,6 +151,92 @@ class DevelopmentConfig(BaseSettings):
     )
 
 
+class MitigationPaths(BaseSettings):
+    """Mitigation workflow paths (from settings.yaml, consolidated here)."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    source_language: str = Field(
+        default="python",
+        validation_alias="SOURCE_LANGUAGE",
+        description="Source language for mitigation (python, etc.)"
+    )
+    mitigation_input_path: str = Field(
+        default="input/vulnerable_project",
+        validation_alias="MITIGATION_INPUT_PATH",
+        description="Path to vulnerable source code"
+    )
+    sarif_report_path: str = Field(
+        default="input/vulnerabilities_report.sarif",
+        validation_alias="SARIF_REPORT_PATH",
+        description="Path to SARIF vulnerability report"
+    )
+    mitigation_output_path: str = Field(
+        default="output",
+        validation_alias="MITIGATION_OUTPUT_PATH",
+        description="Path for mitigation output files"
+    )
+
+
+class ToolRegistry(BaseSettings):
+    """Tool registry for scanners and mitigators (config-based tools)."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # System scanning tools
+    nmap_enabled: bool = Field(
+        default=True,
+        validation_alias="NMAP_ENABLED",
+        description="Enable Nmap for system scanning"
+    )
+    nmap_path: str = Field(
+        default="nmap",
+        validation_alias="NMAP_PATH",
+        description="Path to nmap executable"
+    )
+
+    # Web scanning tools
+    nikto_enabled: bool = Field(
+        default=True,
+        validation_alias="NIKTO_ENABLED",
+        description="Enable Nikto for web scanning"
+    )
+    nikto_path: str = Field(
+        default="nikto",
+        validation_alias="NIKTO_PATH",
+        description="Path to nikto script"
+    )
+
+    # Code scanning tools
+    sonarqube_enabled: bool = Field(
+        default=False,
+        validation_alias="SONARQUBE_ENABLED",
+        description="Enable SonarQube for code analysis"
+    )
+    sonarqube_endpoint: str = Field(
+        default="http://localhost:9000",
+        validation_alias="SONARQUBE_ENDPOINT",
+        description="SonarQube server endpoint"
+    )
+    sonarqube_token: str = Field(
+        default="",
+        validation_alias="SONARQUBE_TOKEN",
+        description="SonarQube authentication token"
+    )
+
+    # Job queuing
+    job_queue_prefix: str = Field(
+        default="raven:jobs",
+        validation_alias="JOB_QUEUE_PREFIX",
+        description="Redis key prefix for job queues"
+    )
+    job_result_ttl_seconds: int = Field(
+        default=3600,
+        validation_alias="JOB_RESULT_TTL",
+        description="How long to keep job results in Redis"
+    )
+
+
 class Settings(BaseSettings):
     """Main composite configuration class.
 
@@ -171,3 +257,5 @@ class Settings(BaseSettings):
     logging: LoggingConfig = Field(default_factory=lambda: LoggingConfig())
     docker: DockerConfig = Field(default_factory=lambda: DockerConfig())
     development: DevelopmentConfig = Field(default_factory=lambda: DevelopmentConfig())
+    mitigation: MitigationPaths = Field(default_factory=lambda: MitigationPaths())
+    tools: ToolRegistry = Field(default_factory=lambda: ToolRegistry())
