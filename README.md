@@ -1,553 +1,550 @@
-# 🛡️ RAVEN Security Platform
+# Raven Engine – Security Scanning & Mitigation Platform
 
-> **R**apid **A**nalysis & **V**ulnerability **E**valuation **N**etwork
-
-A comprehensive security analysis platform that orchestrates multiple analysis types through a unified interface.
-
-## 🎯 Overview
-
-RAVEN is a modular security platform designed to coordinate and execute comprehensive security assessments across multiple domains:
-
-- **🔍 System Analysis** - Network scanning, vulnerability detection, CVE enrichment
-- **💻 Code Analysis** - Static code analysis, security scanning, quality assessment *(Integration Ready)*
-- **🌐 Web Analysis** - Web application security testing, endpoint analysis *(Integration Ready)*
-
-## 🏗️ Architecture
-
-RAVEN follows a microservices-based orchestration architecture:
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                    RAVEN Security Platform                      │
-├─────────────────────────────────────────────────────────────────┤
-│                Application Logic Orchestrator                   │
-│                        (Purple Box)                            │
-│  ┌─────────────────┬─────────────────┬─────────────────────────┐ │
-│  │  Code Analysis  │  Web Analysis   │    System Analysis      │ │
-│  │  Orchestrator   │  Orchestrator   │    Orchestrator         │ │
-│  │   (Green Box)   │  (Orange Box)   │     (Blue Box)          │ │
-│  │  *Coming Soon*  │  *Coming Soon*  │    ✅ Implemented       │ │
-│  └─────────────────┴─────────────────┴─────────────────────────┘ │
-└─────────────────────────────────────────────────────────────────┘
-```
-
-## 🚀 Quick Start
-
-### Installation
-
-```bash
-# Clone the repository
-git clone <repository-url>
-cd raven
-
-# Install dependencies (using uv - recommended)
-pip install uv
-uv sync
-
-# Or with pip
-pip install -r requirements.txt
-```
-
-### Basic Usage
-
-```bash
-# Quick system analysis
-python main.py analyze 192.168.1.1 --type system
-
-# Comprehensive analysis (all available types)
-python main.py analyze example.com --type comprehensive
-
-# List available workflow templates
-python main.py templates
-
-# Schedule recurring security scan
-python main.py schedule --template vulnerability_assessment --target example.com --frequency daily
-```
-
-### Programmatic Usage
-
-```python
-from orchestrator import (
-    ApplicationLogicOrchestrator,
-    AnalysisType,
-    quick_analysis,
-    comprehensive_analysis
-)
-
-# Quick analysis
-result = await quick_analysis("example.com", AnalysisType.SYSTEM_ANALYSIS)
-
-# Comprehensive orchestrated workflow
-orchestrator = ApplicationLogicOrchestrator()
-workflow = await orchestrator.create_workflow(
-    target="example.com",
-    analysis_types=[AnalysisType.SYSTEM_ANALYSIS]
-)
-
-# Execute and get results
-completed = await orchestrator.execute_workflow(workflow.id)
-print(f"Workflow completed with {len(completed.aggregated_result.findings)} findings")
-```
-
-## 📁 Project Structure
-
-```
-raven/
-├── main.py                           # 🎯 Main entry point
-├── requirements.txt                  # 📦 Dependencies
-├── README.md                        # 📚 This documentation
-├── RESTRUCTURING_SUMMARY.md         # 📋 Recent changes summary
-│
-├── orchestrator/                    # 🎼 Application Logic Orchestrator
-│   ├── __init__.py                 # 📦 Package exports
-│   ├── main_orchestrator.py        # 🎭 Core orchestration logic
-│   ├── analysis_coordinator.py     # 🔄 Analysis coordination
-│   ├── result_aggregator.py       # 📊 Result aggregation
-│   ├── workflow_manager.py        # ⏰ Workflow management
-│   ├── cli.py                      # 💻 Command-line interface
-│   ├── examples.py                 # 📝 Usage examples
-│   ├── README.md                   # 📚 Detailed documentation
-│   │
-│   └── vulnerability_scanner/      # 🔍 System Analysis Component
-│       ├── app.py                  # 🏠 Main scanner application
-│       ├── cli.py                  # 💻 Scanner CLI
-│       ├── examples.py             # 📝 Scanner examples
-│       ├── requirements.txt        # 📦 Scanner dependencies
-│       ├── setup.py               # ⚙️ Scanner setup
-│       ├── config/                # ⚙️ Configuration
-│       ├── core/                  # 🏗️ Core scanning logic
-│       ├── models/                # 📊 Data models
-│       └── utils/                 # 🔧 Utilities
-│
-└── exports/                        # 📁 Analysis results
-```
-
-## 🧩 Core Components
-
-### 🎼 Application Logic Orchestrator
-> **Primary Module** - Coordinates all security analysis activities
-
-- **Purpose**: Central coordination layer for all analysis types
-- **Features**: Workflow management, result aggregation, scheduling
-- **Integration**: Seamlessly integrates System Analysis with placeholders for Code/Web Analysis
-- **Status**: ✅ **Fully Implemented** with Pydantic v2 models
-
-### 🔍 System Analysis (Vulnerability Scanner)
-> **Fully Operational** - Network and system vulnerability scanning
-
-- **Capabilities**: Network scanning, vulnerability detection, CVE enrichment
-- **Technology**: Nmap integration, NIST NVD lookup, CVSS scoring
-- **Outputs**: Port scans, vulnerability findings, risk assessments
-- **Status**: ✅ **Production Ready**
-
-### 💻 Code Analysis *(Integration Ready)*
-> **Placeholder** - Static code analysis and security scanning
-
-- **Purpose**: Source code security analysis, quality assessment
-- **Planned Features**: Static analysis, dependency scanning, security rule validation
-- **Integration Point**: `orchestrator/main_orchestrator.py:_execute_code_analysis()`
-- **Status**: 🔄 **Awaiting Implementation by Code Analysis Team**
-
-### 🌐 Web Analysis *(Integration Ready)*
-> **Placeholder** - Web application security testing
-
-- **Purpose**: Web application vulnerability assessment
-- **Planned Features**: OWASP scanning, SSL analysis, security headers validation
-- **Integration Point**: `orchestrator/main_orchestrator.py:_execute_web_analysis()`
-- **Status**: 🔄 **Awaiting Implementation by Web Analysis Team**
-
-## 🔥 Key Features
-
-### ✅ **Production Ready**
-- **Async Architecture**: Full asynchronous execution with comprehensive error handling
-- **Pydantic v2 Models**: Runtime validation and automatic serialization
-- **Workflow Management**: Template system, scheduling, and lifecycle management
-- **Result Aggregation**: Unified reporting across all analysis types
-- **CLI & API**: Both command-line and programmatic interfaces
-
-### ✅ **Enterprise Features**
-- **Scheduling**: Automated recurring scans with cron-like expressions
-- **Priority Queuing**: Priority-based workflow execution
-- **Performance Monitoring**: Execution metrics and performance analytics
-- **Error Recovery**: Retry logic and graceful degradation
-- **Export Formats**: JSON, HTML, CSV, and SARIF export support
-
-### ✅ **Developer Friendly**
-- **Type Safety**: Comprehensive type hints and runtime validation
-- **Modular Design**: Clean separation of concerns and easy testing
-- **Extensive Documentation**: Comprehensive guides and examples
-- **Integration Ready**: Clear interfaces for additional orchestrators
-
-## 🎯 Analysis Types
-
-| Analysis Type | Status | Description | Integration |
-|---------------|--------|-------------|-------------|
-| **System Analysis** | ✅ **Active** | Network scanning, vulnerability detection | Fully integrated |
-| **Code Analysis** | 🔄 **Ready** | Static code analysis, security scanning | Awaiting implementation |
-| **Web Analysis** | 🔄 **Ready** | Web application security testing | Awaiting implementation |
-| **Comprehensive** | ✅ **Active** | All available analysis types combined | Orchestrator manages |
-
-## 📊 Workflow Templates
-
-RAVEN includes built-in workflow templates:
-
-| Template | Description | Analysis Types | Duration |
-|----------|-------------|----------------|----------|
-| **Quick Assessment** | Fast threat identification | System | ~5 minutes |
-| **Vulnerability Assessment** | Standard vulnerability scan | System + Web* | ~15 minutes |
-| **Comprehensive Audit** | Full security assessment | All types | ~30 minutes |
-| **Compliance Scan** | Regulatory compliance check | All types | ~45 minutes |
-
-*\*Web Analysis pending integration*
-
-## 🚀 Usage Examples
-
-### Command Line Interface
-
-```bash
-# System analysis with export
-python main.py analyze scanme.nmap.org --type system --export json
-
-# Create workflow from template
-python main.py workflow create --template quick_assessment --target 192.168.1.1
-
-# Schedule daily security scan
-python main.py schedule --template vulnerability_assessment \
-  --target production.example.com --frequency daily
-
-# Check workflow status
-python main.py status --workflow-id <workflow-id>
-
-# List recent executions
-python main.py history --limit 10
-```
-
-### Python API
-
-```python
-# Import orchestrator components
-from orchestrator import (
-    ApplicationLogicOrchestrator,
-    WorkflowManager,
-    ResultAggregator,
-    AnalysisType,
-    WorkflowPriority
-)
-
-# Quick convenience functions
-from orchestrator import quick_analysis, comprehensive_analysis
-
-# Simple analysis
-result = await quick_analysis("example.com", AnalysisType.SYSTEM_ANALYSIS)
-
-# Advanced workflow management
-orchestrator = ApplicationLogicOrchestrator()
-workflow_manager = WorkflowManager()
-
-# Create comprehensive workflow
-workflow = await orchestrator.create_workflow(
-    target="secure.example.com",
-    analysis_types=[AnalysisType.SYSTEM_ANALYSIS],  # More types when available
-    workflow_name="Security Assessment",
-    priority=WorkflowPriority.HIGH
-)
-
-# Execute and monitor
-execution = await orchestrator.execute_workflow(workflow.id)
-print(f"Found {len(execution.aggregated_result.findings)} security findings")
-
-# Create scheduled workflow
-scheduled = workflow_manager.schedule_workflow(
-    template_id="vulnerability_assessment",
-    target="api.example.com",
-    schedule_expression="daily",
-    parameters={'scan_type': 'comprehensive'}
-)
-```
-
-### Result Processing
-
-```python
-from orchestrator import ResultAggregator, RiskLevel
-
-aggregator = ResultAggregator()
-
-# Process workflow results
-report = await aggregator.aggregate_workflow_results(completed_workflow)
-
-# Filter critical findings
-critical_findings = [
-    finding for finding in report.findings 
-    if finding.severity == RiskLevel.CRITICAL
-]
-
-# Export in multiple formats
-json_report = aggregator.export_report(report.id, "json")
-html_report = aggregator.export_report(report.id, "html")
-sarif_report = aggregator.export_report(report.id, "sarif")
-```
-
-## 🔧 Configuration
-
-### Environment Setup
-
-```bash
-# Set up Python environment (recommended: Python 3.11+)
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install with uv (faster)
-pip install uv
-uv sync
-
-# Or with pip
-pip install -r requirements.txt
-```
-
-### Dependencies
-
-**Core Dependencies:**
-- `pydantic>=2.0` - Data validation and serialization
-- `aiofiles` - Async file operations
-- `click` - Command-line interface
-- `rich` - Rich text and progress bars
-
-**System Analysis Dependencies:**
-- `python-nmap` - Network scanning
-- `requests` - HTTP client for API calls
-- `beautifulsoup4` - HTML parsing
-
-### Custom Configuration
-
-```python
-# Custom orchestrator settings
-from orchestrator import ApplicationLogicOrchestrator
-
-orchestrator = ApplicationLogicOrchestrator(
-    max_concurrent_workflows=5,
-    default_timeout_seconds=3600,
-    enable_scheduler=True,
-    result_retention_days=30
-)
-```
-
-## 🔌 Integration Guide
-
-### For Code Analysis Team
-
-Replace the placeholder in `orchestrator/main_orchestrator.py`:
-
-```python
-# Current placeholder
-self.code_analyzer = None  # Will be replaced with CodeAnalysisOrchestrator
-
-# Target integration
-self.code_analyzer = CodeAnalysisOrchestrator(settings)
-
-# Implement the analysis method
-async def _execute_code_analysis(self, task: AnalysisTask) -> Dict[str, Any]:
-    return await self.code_analyzer.analyze_code(
-        target=task.target,
-        parameters=task.parameters
-    )
-```
-
-### For Web Analysis Team
-
-Replace the placeholder in `orchestrator/main_orchestrator.py`:
-
-```python
-# Current placeholder  
-self.web_analyzer = None  # Will be replaced with WebAnalysisOrchestrator
-
-# Target integration
-self.web_analyzer = WebAnalysisOrchestrator(settings)
-
-# Implement the analysis method
-async def _execute_web_analysis(self, task: AnalysisTask) -> Dict[str, Any]:
-    return await self.web_analyzer.analyze_web(
-        target=task.target, 
-        parameters=task.parameters
-    )
-```
-
-### Expected Interface
-
-Analysis orchestrators should implement:
-
-```python
-class AnalysisOrchestrator:
-    async def analyze(self, target: str, parameters: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Execute analysis and return standardized results.
-        
-        Returns:
-        {
-            'findings': List[VulnerabilityFinding],
-            'metadata': Dict[str, Any],
-            'execution_time': float,
-            'status': 'completed' | 'failed' | 'partial'
-        }
-        """
-        pass
-```
-
-## 📈 Monitoring & Observability
-
-### Performance Metrics
-
-```python
-from orchestrator import WorkflowManager
-
-workflow_manager = WorkflowManager()
-metrics = workflow_manager.get_performance_metrics()
-
-print(f"Success Rate: {metrics['success_rate']:.1f}%")
-print(f"Average Duration: {metrics['average_duration_seconds']:.1f}s")
-print(f"Total Executions: {metrics['total_executions']}")
-```
-
-### Execution Monitoring
-
-```bash
-# Real-time workflow monitoring
-python main.py monitor --follow
-
-# Performance dashboard
-python main.py dashboard
-
-# Export metrics
-python main.py metrics --export csv --timeframe 30d
-```
-
-## 🛠️ Development
-
-### Running Tests
-
-```bash
-# Run all tests
-python -m pytest
-
-# Run with coverage
-python -m pytest --cov=orchestrator
-
-# Run specific test categories
-python -m pytest tests/test_orchestrator.py
-python -m pytest tests/test_vulnerability_scanner.py
-```
-
-### Code Quality
-
-```bash
-# Format code
-black orchestrator/
-isort orchestrator/
-
-# Type checking
-mypy orchestrator/
-
-# Linting
-pylint orchestrator/
-```
-
-### Contributing
-
-1. **Fork the repository**
-2. **Create feature branch**: `git checkout -b feature/amazing-feature`
-3. **Make changes** and add tests
-4. **Run quality checks**: `make lint test`
-5. **Commit changes**: `git commit -m 'Add amazing feature'`
-6. **Push to branch**: `git push origin feature/amazing-feature`
-7. **Create Pull Request**
-
-## 📚 Documentation
-
-- **[Orchestrator Guide](orchestrator/README.md)** - Detailed orchestrator documentation
-- **[Vulnerability Scanner Guide](orchestrator/vulnerability_scanner/README.md)** - Scanner-specific documentation
-- **[API Reference](docs/api.md)** - Complete API documentation *(Coming Soon)*
-- **[Examples](orchestrator/examples.py)** - Comprehensive usage examples
-
-## 🔍 Recent Changes
-
-See **[RESTRUCTURING_SUMMARY.md](RESTRUCTURING_SUMMARY.md)** for details on recent architectural changes:
-
-- ✅ **Moved vulnerability scanner inside orchestrator**
-- ✅ **Made orchestrator the main module**
-- ✅ **Replaced all dataclasses with Pydantic v2**
-- ✅ **Enhanced type safety and validation**
-- ✅ **Unified CLI interface**
-
-## 🆘 Support & Troubleshooting
-
-### Common Issues
-
-**Import Errors:**
-```bash
-# Ensure proper Python path
-export PYTHONPATH="${PYTHONPATH}:$(pwd)"
-python main.py --help
-```
-
-**Missing Dependencies:**
-```bash
-# Reinstall dependencies
-uv sync --reinstall
-# Or with pip
-pip install -r requirements.txt --force-reinstall
-```
-
-**Nmap Permission Issues:**
-```bash
-# On Linux/macOS, may need sudo for some scans
-sudo python main.py analyze 192.168.1.1 --type system
-```
-
-### Debug Mode
-
-```bash
-# Enable verbose logging
-python main.py --verbose analyze target.com --type system
-
-# Python debug mode
-python -v main.py analyze target.com --type system
-```
-
-### Getting Help
-
-```bash
-# General help
-python main.py --help
-
-# Command-specific help
-python main.py analyze --help
-python main.py workflow --help
-python main.py schedule --help
-```
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- **NIST National Vulnerability Database** - CVE data and scoring
-- **Nmap Project** - Network scanning capabilities
-- **OWASP** - Web security guidance and standards
-- **Pydantic** - Data validation and serialization
+A distributed, modular security scanning and vulnerability remediation system using FastAPI, Redis, and LangChain agents.
 
 ---
 
-## 🎯 Status Summary
+## 📚 Architecture & Planning
 
-| Component | Status | Description |
-|-----------|--------|-------------|
-| **Application Logic Orchestrator** | ✅ **Production Ready** | Core coordination and workflow management |
-| **System Analysis** | ✅ **Production Ready** | Network scanning and vulnerability detection |
-| **Result Aggregation** | ✅ **Production Ready** | Unified reporting and correlation |
-| **Workflow Management** | ✅ **Production Ready** | Scheduling and lifecycle management |
-| **CLI Interface** | ✅ **Production Ready** | Command-line interface |
-| **API Interface** | ✅ **Production Ready** | Programmatic interface |
-| **Code Analysis Integration** | 🔄 **Ready for Integration** | Awaiting Code Analysis orchestrator |
-| **Web Analysis Integration** | 🔄 **Ready for Integration** | Awaiting Web Analysis orchestrator |
+**For complete architecture documentation, design decisions, and implementation roadmap:**
 
-**RAVEN Security Platform is ready for production use with System Analysis, and prepared for seamless integration of Code and Web Analysis components.**
+👉 **Read:** [ARCHITECTURE.md](ARCHITECTURE.md)
+
+This document covers:
+- Unified Scanner-Mitigator architecture
+- 5-year evolution roadmap (Service → Registry → Orchestrator → AI-Native)
+- Phase 1-4 implementation guide (3 weeks)
+- Component designs with code examples
+- AI Agent Orchestrator patterns for future scaling
+- Risk mitigation and design rationale
+
+**Reading time:** 30 min for overview, 60 min for complete understanding
+
+---
+
+## 🎯 Overview
+
+Raven Engine provides an end-to-end vulnerability scanning pipeline:
+1. **Scanning**: System, web, and code analysis via distributed workers
+2. **Orchestration**: Redis-based job queue with autonomous pinger service
+3. **Remediation**: LangChain-powered AI agents for vulnerability fixing
+4. **Results**: Centralized tracking and reporting
+
+### Key Components (Microservices Architecture)
+
+| Component | Purpose | Port | Network |
+|-----------|---------|------|--------|
+| **Backend API** | REST orchestrator, calls services via HTTP | 8000 | Public |
+| **Scanner Service** | nmap, nikto, security scanning tools | 8100 | Internal (isolated) |
+| **Mitigator Service** | LangChain agents for vulnerability remediation | 8200 | Internal (isolated) |
+| **Target Machine** | Vulnerable Ubuntu/Debian app for testing | 8080/3306/2121/2222 | Internal |
+| **Redis** | Job queue & async processing | 6379 | Internal |
+| **Ollama** | Local LLM inference (runs on host) | 11434 | Host machine |
+| **docker network** | Isolated bridge network (raven-network) | - | Internal only |
+
+## 🚀 Quick Start
+
+### Prerequisites
+- Docker & Docker Compose
+- Ollama running locally on host (for LLM inference)
+- Python 3.13+ (for local development)
+- Git
+- 4GB+ RAM available
+
+### Setup (5 minutes)
+
+```bash
+# 1. Start Ollama on host machine
+ollama serve
+# Ollama will be available at http://localhost:11434
+
+# 2. In another terminal, clone and navigate
+git clone <repo-url>
+cd raven-engine
+
+# 3. Configure environment (optional - defaults work for local dev)
+cp .env.example .env
+# Edit .env if needed
+
+# 4. Start all microservices
+docker compose --profile demo up
+
+# 5. Verify services are running
+curl http://localhost:8000/health      # Backend
+curl http://localhost:8100/health      # Scanner Service
+curl http://localhost:8200/health      # Mitigator Service
+```
+
+### Access Services
+
+- **Backend API**: http://localhost:8000
+- **Health endpoints**:
+  - Backend: http://localhost:8000/health
+  - Scanner Service: http://localhost:8100/health (internal only)
+  - Mitigator Service: http://localhost:8200/health (internal only)
+- **Target Machine**: http://localhost:8080 (web), 3306 (MySQL), 2121 (FTP), 2222 (SSH)
+- **Ollama LLM**: http://localhost:11434 (runs on host)
+
+## 📂 Project Structure
+
+```
+raven-engine/
+├── backend-api/            # FastAPI orchestration layer
+│   ├── app.py              # Main app + routes
+│   └── routes.py           # /api/scan, /api/mitigate endpoints
+│
+├── scanner-service/        # Isolated container (port 8100)
+│   ├── Dockerfile          # Contains: nmap, nikto, tools
+│   └── app.py              # FastAPI service (/scan/nmap, /scan/nikto)
+│
+├── mitigator-service/      # Isolated container (port 8200)
+│   ├── Dockerfile          # Contains: LangChain, LLMChain
+│   └── app.py              # FastAPI service (/mitigate, /mitigate/status)
+│
+├── target/                 # Vulnerable machine (port 8080+)
+│   ├── Dockerfile          # Debian slim: Apache, MySQL, SSH, FTP
+│   └── www/                # Vulnerable web application
+│
+├── src/                    # Backend source code
+│   ├── backend_api/        # API routes & models
+│   ├── services/           # Scanner/Mitigator gateways
+│   ├── mitigator/          # LangGraph agent workflows
+│   └── utils/              # Logging, helpers
+│
+├── docker-compose.yml      # All services + profiles
+├── Dockerfile              # Backend API multi-stage build
+├── .env.example            # Configuration template
+├── ARCHITECTURE.md         # Design & patterns
+└── README.md              # This file
+```
+
+## 🔄 Data Flow (Microservices)
+
+```
+Client Request to Backend API (8000)
+    ↓
+[Scanning]
+  POST /api/scan
+  ↓
+  Backend validates request
+  ↓
+  HTTP POST to Scanner Service (8100)
+  ↓
+  nmap/nikto executes inside isolated container
+  ↓
+  Returns results to Backend
+  ↓
+  Backend returns to client
+
+[Mitigation]
+  POST /api/mitigate
+  ↓
+  Backend validates SARIF + source paths
+  ↓
+  HTTP POST to Mitigator Service (8200)
+  ↓
+  LangChain agents analyze & generate patches
+  ↓
+  Returns job_id to Backend
+  ↓
+  Backend returns to client
+  ↓
+  Client polls /api/jobs/{job_id} for status
+```
+
+## 💻 Development
+
+### Service Communication
+
+All services communicate via HTTP over the isolated Docker network:
+
+- **Backend → Scanner Service**: `http://scanner-service:8100`
+- **Backend → Mitigator Service**: `http://mitigator-service:8200`
+- **Services → Ollama**: `http://host.docker.internal:11434` (Docker Desktop)
+
+See [scanner-service/README.md](scanner-service/README.md) for Scanner Service details.
+
+### Local Development
+
+For local testing without Docker:
+
+```bash
+# Start Ollama
+ollama serve
+
+# Start Redis
+redis-server
+
+# Install dependencies
+pip install -e .
+
+# Start Backend
+cd src/backend_api && python -m uvicorn app:app --reload
+
+# Start individual services
+cd scanner-service && python -m uvicorn app:app --port 8100
+cd mitigator-service && python -m uvicorn app:app --port 8200
+```
+
+
+
+### View Logs
+
+```bash
+docker compose logs                    # All services
+docker compose logs backend-api        # Backend API only
+docker compose logs scanner-service    # Scanner Service
+docker compose logs mitigator-service  # Mitigator Service
+docker compose logs -f                 # Follow logs (live)
+```
+
+### Rebuild After Changes
+
+```bash
+# Rebuild and restart all services
+docker compose --profile demo down
+docker compose --profile demo up --build
+
+# Or rebuild specific service
+docker compose build backend-api
+docker compose up backend-api
+```
+
+### Stop Services
+
+```bash
+# Stop all running services
+docker compose down
+
+# Remove volumes (clean slate)
+docker compose down -v
+```
+
+## 📝 Configuration
+
+### Environment Variables
+
+See `.env.example` for all available options:
+
+```bash
+# LLM Configuration (local Ollama on host)
+LLM_PROVIDER=auto                          # auto, ollama, openai, azure
+LLM_MODEL=mistral                          # Model name
+OLLAMA_ENDPOINT=http://host.docker.internal:11434  # Host LLM
+
+# Redis (internal)
+REDIS_HOST=redis                           # Docker service name
+REDIS_PORT=6379                            # Redis port
+REDIS_DB=0                                 # Redis database
+
+# Service URLs (Docker)
+SCANNER_SERVICE_URL=http://scanner-service:8100
+MITIGATOR_SERVICE_URL=http://mitigator-service:8200
+
+# Logging
+LOG_LEVEL=INFO                             # DEBUG, INFO, WARNING, ERROR
+PYTHON_UNBUFFERED=1                        # Unbuffered output
+
+# Optional: API keys (if using cloud LLM)
+OPENAI_API_KEY=${OPENAI_API_KEY:-}
+AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY:-}
+AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT:-}
+```
+
+### Local vs Docker
+
+When running locally (outside Docker), update `.env`:
+
+```bash
+OLLAMA_ENDPOINT=http://localhost:11434
+SCANNER_SERVICE_URL=http://localhost:8100
+MITIGATOR_SERVICE_URL=http://localhost:8200
+REDIS_HOST=localhost
+```
+
+## 🧪 Testing
+
+### API Health Checks
+
+```bash
+# Backend API health
+curl http://localhost:8000/health
+
+# Scanner Service health (from inside network)
+docker compose exec scanner-service curl http://localhost:8100/health
+
+# Mitigator Service health
+docker compose exec mitigator-service curl http://localhost:8200/health
+```
+
+### Submit Scan Job
+
+```bash
+curl -X POST http://localhost:8000/api/scan \
+  -H "Content-Type: application/json" \
+  -d '{
+    "target": "192.168.1.1",
+    "scan_type": "nmap"
+  }'
+```
+
+### Submit Mitigation Job
+
+```bash
+curl -X POST http://localhost:8000/api/mitigate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "sarif_report_path": "/app/input/report.sarif",
+    "source_code_path": "/app/input/vulnerable_project",
+    "source_language": "python",
+    "output_path": "/app/output"
+  }'
+```
+
+### Check Job Status
+
+```bash
+curl http://localhost:8000/api/jobs/{job_id}
+```
+
+### View Redis Data
+
+```bash
+# Access Redis inside container
+docker compose exec redis redis-cli
+
+# View keys
+> KEYS *
+> GET job:{id}
+> LRANGE queue:pending 0 -1
+```
+
+## 🛠️ Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for:
+- Development setup
+- Code style guidelines
+- Commit conventions
+- Pull request process
+
+## 📚 Documentation
+
+| Document | Purpose |
+|----------|---------|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development guide & conventions |
+| [STRUCTURE.md](STRUCTURE.md) | Architecture & module overview |
+| [ROOT_FOLDER_GUIDE.md](ROOT_FOLDER_GUIDE.md) | Root directory organization |
+| [REORG_COMPLETE.md](REORG_COMPLETE.md) | Reorganization reference |
+
+## 🔐 Security
+
+- **Isolated Docker network** (raven-network): No internet access
+- **Service ports** internal only: Scanner (8100) & Mitigator (8200) on 127.0.0.1
+- **Redis**: Internal-only, no host exposure (port 6379 mapped internally)
+- **No local tool execution**: All scanning/mitigation runs in isolated containers
+- **Environment variables**: Sensitive data (API keys) via .env, never in code
+- **Non-root users**: Services run as non-root (scanner, mitigator, raven users)
+- **Health checks**: All services have health endpoints with strict timeouts
+
+## 🚢 Deployment
+
+### Production Build
+
+```bash
+# Build without cache
+docker compose build --no-cache
+
+# Use production configuration
+cp .env.example .env.prod
+
+# Update .env.prod with:
+# - Production OLLAMA_ENDPOINT (e.g., internal LLM server)
+# - Production Redis endpoint
+# - API keys if using cloud LLMs
+# - LOG_LEVEL=WARNING (reduce noise)
+
+# Start services
+docker compose up -d
+```
+
+### Scaling Services
+
+Services scale independently via docker-compose profiles:
+
+```bash
+# Demo environment (all services)
+docker compose --profile demo up
+
+# With scanners only
+docker compose --profile with-scanners up
+
+# With mitigator only
+docker compose --profile with-mitigator up
+
+# With nginx proxy
+docker compose --profile with-nginx up
+```
+
+For production scaling:
+- Run multiple Backend API instances behind a load balancer
+- Scale Scanner Service for parallel scanning
+- Scale Mitigator Service independently for concurrent remediation
+- Use production Redis with clustering
+
+## 📊 Monitoring
+
+### Service Health
+
+```bash
+# Check all container status
+docker compose ps
+
+# Check health status
+docker inspect raven-backend-api | jq '.[] | .State.Health'
+
+# View live logs
+docker compose logs -f
+
+# View specific service logs
+docker compose logs -f backend-api
+```
+
+### Redis Metrics
+
+```bash
+# Connect to Redis CLI
+docker compose exec redis redis-cli
+
+# View server info
+> INFO
+
+# View memory usage
+> INFO memory
+
+# View active jobs
+> KEYS '*'
+```
+
+### LLM Readiness
+
+```bash
+# Check if LLM is configured and accessible
+curl http://localhost:8000/api/ai-readiness
+
+# Should return:
+# {"status": "ready", "llm_provider": "ollama", "model": "mistral", ...}
+```
+
+## 🐛 Troubleshooting
+
+### Services Won't Start
+
+```bash
+# Check logs
+docker compose logs
+
+# Check specific service
+docker compose logs backend-api
+
+# Verify ports are free
+lsof -i :8000   # Backend
+lsof -i :8100   # Scanner
+lsof -i :8200   # Mitigator
+lsof -i :6379   # Redis
+```
+
+### Ollama Connection Issues
+
+```bash
+# Verify Ollama is running on host
+ollama serve &
+
+# Test from your machine
+curl http://localhost:11434/api/tags
+
+# Inside container, connect to host
+curl http://host.docker.internal:11434/api/tags
+
+# Check .env is set correctly
+grepOLLAMA_ENDPOINT .env
+```
+
+### Redis Connection Failed
+
+```bash
+# Check Redis is running
+docker compose exec redis redis-cli ping
+
+# Verify REDIS_HOST in .env
+grep REDIS .env
+
+# Check Redis healthcheck
+docker compose logs redis
+```
+
+### Scanner/Mitigator Service Not Responding
+
+```bash
+# Check service is running
+docker compose ps scanner-service
+
+# Check logs
+docker compose logs scanner-service
+
+# Verify from backend container
+docker compose exec backend-api curl http://scanner-service:8100/health
+
+# Check network
+docker network inspect raven-network
+```
+
+### Can't Connect to Target Machine
+
+```bash
+# Check target is running
+docker compose ps target-machine
+
+# Test from backend
+docker compose exec backend-api curl http://target-machine:80
+
+# SSH test
+docker compose exec backend-api ssh -p 22 root@target-machine
+```
+
+### Port Already in Use
+
+```bash
+# Find process using port
+lsof -i :8000      # Change to desired port
+
+# Kill process
+kill -9 <PID>
+
+# Or change port in docker-compose.yml
+```
+
+## 📞 Support
+
+- **Logs**: `docker compose logs -f <service>`
+- **Documentation**: [ARCHITECTURE.md](ARCHITECTURE.md), [scanner-service/README.md](scanner-service/README.md)
+- **Configuration**: Refer to `.env.example` for all environment variables
+- **Network debugging**: `docker network inspect raven-network`
+
+## 📄 License
+
+[Add your license here]
+
+## 🤝 Contributing
+
+Contributions welcome! To add new scanners or mitigation strategies:
+
+1. **New Scanner**: Create in `scanner-service/app.py` or contribute to main app
+2. **New Mitigator**: Add LangChain agent to `mitigator-service/app.py`
+3. **New Tools**: Use in isolated service containers (no local execution)
+4. **Testing**: Run in demo profile: `docker compose --profile demo up`
+
+See [ARCHITECTURE.md](ARCHITECTURE.md#adding-new-capabilities) for patterns.
+
+---
+
+
