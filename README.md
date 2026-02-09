@@ -11,6 +11,7 @@ A distributed, modular security scanning and vulnerability remediation system us
 👉 **Read:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 This document covers:
+
 - Unified Scanner-Mitigator architecture
 - 5-year evolution roadmap (Service → Registry → Orchestrator → AI-Native)
 - Phase 1-4 implementation guide (3 weeks)
@@ -25,6 +26,7 @@ This document covers:
 ## 🎯 Overview
 
 Raven Engine provides an end-to-end vulnerability scanning pipeline:
+
 1. **Scanning**: System, web, and code analysis via distributed workers
 2. **Orchestration**: Redis-based job queue with autonomous pinger service
 3. **Remediation**: LangChain-powered AI agents for vulnerability fixing
@@ -45,6 +47,7 @@ Raven Engine provides an end-to-end vulnerability scanning pipeline:
 ## 🚀 Quick Start
 
 ### Prerequisites
+
 - Docker & Docker Compose
 - Ollama running locally on host (for LLM inference)
 - Python 3.13+ (for local development)
@@ -322,6 +325,7 @@ docker compose exec redis redis-cli
 ## 🛠️ Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for:
+
 - Development setup
 - Code style guidelines
 - Commit conventions
@@ -386,6 +390,7 @@ docker compose --profile with-nginx up
 ```
 
 For production scaling:
+
 - Run multiple Backend API instances behind a load balancer
 - Scale Scanner Service for parallel scanning
 - Scale Mitigator Service independently for concurrent remediation

@@ -39,11 +39,13 @@ The Scanner Service is a dedicated, isolated container that runs security scanni
 ## Building the Scanner Service
 
 ### Build Image
+
 ```bash
 docker build -t raven-scanner:latest ./scanner-service
 ```
 
 ### Build with Docker Compose
+
 ```bash
 docker compose build scanner-service
 ```
@@ -53,11 +55,13 @@ docker compose build scanner-service
 ### With Docker Compose (Recommended for Local Development)
 
 Start demo environment (Backend + Scanner + Target):
+
 ```bash
 docker compose --profile demo up
 ```
 
 Or individually:
+
 ```bash
 # Start scanner service only
 docker compose up -d scanner-service
@@ -82,11 +86,13 @@ SCANNER_SERVICE_URL=http://localhost:8100         # Local dev
 ## API Endpoints
 
 ### Health Check
+
 ```bash
 curl http://localhost:8100/health
 ```
 
 Response:
+
 ```json
 {
   "status": "healthy",
@@ -101,6 +107,7 @@ Response:
 ```
 
 ### nmap Scan
+
 ```bash
 curl -X POST http://localhost:8100/scan/nmap \
   -H "Content-Type: application/json" \
@@ -113,6 +120,7 @@ curl -X POST http://localhost:8100/scan/nmap \
 Scan types: `quick`, `full`, `vuln`
 
 ### nikto Scan
+
 ```bash
 curl -X POST http://localhost:8100/scan/nikto \
   -H "Content-Type: application/json" \
@@ -123,11 +131,13 @@ curl -X POST http://localhost:8100/scan/nikto \
 ```
 
 ### Port Check
+
 ```bash
 curl -X POST http://localhost:8100/check/port?target=target-machine&port=80
 ```
 
 ### Service Info
+
 ```bash
 curl http://localhost:8100/info
 ```
@@ -142,12 +152,14 @@ curl http://localhost:8100/info
 ## Security
 
 ### Network Isolation
+
 - Runs on private Docker bridge network
 - No outbound internet access (container isolation)
 - Only accessible via Docker network, not localhost
 - Port 8100 exposed only to `127.0.0.1` (safe from external access)
 
 ### Capabilities
+
 - `NET_RAW` dropped for additional security
 - Runs as non-root user (uid 1000)
 - Read-only filesystem where possible
@@ -155,6 +167,7 @@ curl http://localhost:8100/info
 ## Troubleshooting
 
 ### Scanner Service Not Responding
+
 ```bash
 # Check if container is running
 docker ps | grep scanner
@@ -167,6 +180,7 @@ curl http://localhost:8100/health
 ```
 
 ### Tools Not Found
+
 ```bash
 # Test tool availability from container
 docker exec raven-scanner-service which nmap
@@ -174,6 +188,7 @@ docker exec raven-scanner-service nikto -Version
 ```
 
 ### Network Issues
+
 ```bash
 # Check network connectivity from backend to scanner
 docker exec raven-backend-api curl http://scanner-service:8100/health
@@ -185,6 +200,7 @@ docker exec raven-backend-api nslookup scanner-service
 ## Development
 
 ### Rebuilding After Changes
+
 ```bash
 docker compose build --no-cache scanner-service
 docker compose up -d scanner-service
@@ -193,6 +209,7 @@ docker compose up -d scanner-service
 ### Adding New Tools
 
 Edit `scanner-service/Dockerfile`:
+
 ```dockerfile
 RUN apt-get install -y \
     # Add new tool here
@@ -200,6 +217,7 @@ RUN apt-get install -y \
 ```
 
 Then rebuild:
+
 ```bash
 docker compose build --no-cache scanner-service
 ```
@@ -209,22 +227,26 @@ docker compose build --no-cache scanner-service
 If you want to run the Backend without Docker:
 
 1. Install and start Redis locally:
+
    ```bash
    redis-server
    ```
 
 2. Start Scanner Service in Docker:
+
    ```bash
    docker run -d -p 8100:8100 raven-scanner:latest
    ```
 
 3. Set environment variables:
+
    ```bash
    export SCANNER_SERVICE_URL=http://localhost:8100
    export REDIS_HOST=localhost
    ```
 
 4. Start Backend:
+
    ```bash
    ./dev.sh start
    ```

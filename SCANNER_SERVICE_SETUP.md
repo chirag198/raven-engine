@@ -3,6 +3,7 @@
 ## Updated Architecture (v2.0.0)
 
 ### Previous Design (v1.0)
+
 ```
 Local Machine (HOST)
 ├── Backend API (Python process)
@@ -17,6 +18,7 @@ Local Machine (HOST)
 ```
 
 ### New Design (v2.0 - Current)
+
 ```
 Docker Network (Isolated, No Internet)
 │
@@ -48,15 +50,18 @@ Benefits:
 ## Component Details
 
 ### 1. Scanner Service Container
+
 **Purpose**: Run all security scanning tools in an isolated environment
 
 **Tools Included**:
+
 - nmap (network scanning)
 - nikto (web vulnerability scanning)
 - netcat (port testing)
 - curl, wget (utilities)
 
 **API Endpoints**:
+
 ```
 POST   /scan/nmap          - Execute nmap scan
 POST   /scan/nikto         - Execute nikto scan
@@ -76,13 +81,16 @@ GET    /info               - Service information
 ---
 
 ### 2. Updated Backend API
+
 **Changes**:
+
 - `system_service.py` now calls Scanner Service via HTTP
 - No longer tries to run nmap locally
 - Sends HTTP requests to `http://scanner-service:8100/scan/nmap`
 - Gracefully handles scanner service unavailability
 
 **Configuration**:
+
 ```bash
 SCANNER_SERVICE_URL=http://scanner-service:8100  # Docker
 SCANNER_SERVICE_URL=http://localhost:8100         # Local dev
@@ -91,9 +99,11 @@ SCANNER_SERVICE_URL=http://localhost:8100         # Local dev
 ---
 
 ### 3. Target Machine (Unchanged)
+
 **Purpose**: Vulnerable application for security testing
 
 **Services**:
+
 - Apache (port 80)
 - MySQL (port 3306)
 - SSH (port 22)
@@ -105,6 +115,7 @@ SCANNER_SERVICE_URL=http://localhost:8100         # Local dev
 ## Deployment Scenarios
 
 ### Scenario 1: Pure Docker (Recommended)
+
 All services run in Docker containers on isolated network
 
 ```bash
@@ -120,6 +131,7 @@ docker compose up -d redis scanner-service target-machine backend-api
 ---
 
 ### Scenario 2: Backend Locally + Scanning in Docker
+
 Run Backend API locally, use Docker for scanner/target
 
 ```bash
@@ -135,13 +147,15 @@ export TARGET_MACHINE_URL=http://localhost:8080
 ./dev.sh start
 ```
 
-**Network**: 
+**Network**:
+
 - Backend ↔ Scanner/Target via localhost:8100
 - Scanner ↔ Target via docker network ✅
 
 ---
 
 ### Scenario 3: Development - Scanner in Docker
+
 For development/testing
 
 ```bash
@@ -163,12 +177,14 @@ curl -X POST http://localhost:8100/scan/nmap \
 ## Quick Start
 
 ### 1. Build Scanner Service Image
+
 ```bash
 cd /Users/sraj/git_apps/epam/git_garage/RAVEN/raven-engine
 docker compose build scanner-service
 ```
 
 ### 2. Start Services
+
 ```bash
 # Option A: Everything in Docker (Recommended)
 docker compose --profile demo up -d
@@ -181,6 +197,7 @@ export SCANNER_SERVICE_URL=http://localhost:8100
 ```
 
 ### 3. Verify Scanner Service
+
 ```bash
 # Check health
 curl http://localhost:8100/health
@@ -193,6 +210,7 @@ curl http://localhost:8100/health
 ```
 
 ### 4. Test Scan Endpoint
+
 ```bash
 curl -X POST http://localhost:8000/api/scan \
   -H "Content-Type: application/json" \
@@ -213,6 +231,7 @@ curl -X POST http://localhost:8000/api/scan \
 ## Configuration Reference
 
 ### Environment Variables
+
 ```bash
 # Scanner Service Endpoint
 SCANNER_SERVICE_URL=http://scanner-service:8100    # Docker
@@ -229,6 +248,7 @@ UVICORN_RELOAD=false
 ```
 
 ### Docker Compose Profiles
+
 ```bash
 # Start with demo profile (includes scanner + target)
 docker compose --profile demo up -d
@@ -245,6 +265,7 @@ docker compose up -d
 ## Network Isolation Details
 
 ### Docker Network Configuration
+
 ```yaml
 networks:
   raven-network:
@@ -255,6 +276,7 @@ networks:
 ```
 
 ### Port Exposure
+
 ```yaml
 scanner-service:
   ports:
@@ -270,6 +292,7 @@ target-machine:
 ```
 
 ### DNS Resolution
+
 - Backend connects to Scanner via: `http://scanner-service:8100`
 - Backend connects to Target via: `http://target-machine` (in docker)
 - From host: Use localhost with exposed ports
@@ -279,6 +302,7 @@ target-machine:
 ## Adding New Scan Tools
 
 ### 1. Install Tool in Dockerfile
+
 ```dockerfile
 # In scanner-service/Dockerfile
 RUN apt-get install -y \
@@ -286,6 +310,7 @@ RUN apt-get install -y \
 ```
 
 ### 2. Create Endpoint in app.py
+
 ```python
 @app.post("/scan/mytool")
 def scan_mytool(request: MyToolRequest) -> ScanResponse:
@@ -294,6 +319,7 @@ def scan_mytool(request: MyToolRequest) -> ScanResponse:
 ```
 
 ### 3. Build and Test
+
 ```bash
 docker compose build --no-cache scanner-service
 docker compose up -d scanner-service
@@ -308,6 +334,7 @@ curl -X POST http://localhost:8100/scan/mytool \
 ## Troubleshooting
 
 ### Scanner Service Won't Start
+
 ```bash
 # Check logs
 docker logs raven-scanner-service
@@ -321,6 +348,7 @@ docker compose up -d scanner-service
 ```
 
 ### Backend Can't Connect to Scanner
+
 ```bash
 # Test from host
 curl http://localhost:8100/health
@@ -334,6 +362,7 @@ docker network inspect raven-network
 ```
 
 ### Scan Fails with "Target Unreachable"
+
 ```bash
 # Verify target machine is running
 docker ps | grep target-machine
@@ -346,6 +375,7 @@ docker exec raven-target-machine netstat -tlnp
 ```
 
 ### nmap Tool Not Found
+
 ```bash
 # Install in scanner service
 docker exec raven-scanner-service apt-get update
@@ -387,17 +417,20 @@ raven-engine/
 If you were using v1.0:
 
 ### What Changed
+
 - ❌ Backend no longer runs nmap locally
 - ✅ Scanner Service container runs nmap
 - ✅ All scanning via HTTP API
 
 ### What Action Needed
+
 1. Build scanner service: `docker compose build scanner-service`
 2. Update `.env` with: `SCANNER_SERVICE_URL=http://localhost:8100`
 3. Start scanner service: `docker compose up -d scanner-service`
 4. No code changes needed for users (transparent upgrade)
 
 ### Data Migration
+
 - No data migration needed
 - Scan results format is the same
 - API endpoints are the same from user perspective
@@ -416,6 +449,7 @@ If you were using v1.0:
 ## Security Considerations
 
 ✅ **Implemented**:
+
 - Docker network isolation (no internet)
 - Non-root user (uid 1000)
 - Capabilities dropped (NET_RAW)
@@ -423,6 +457,7 @@ If you were using v1.0:
 - Separate container per function
 
 🔄 **To Consider**:
+
 - Add authentication to scanner service API
 - Implement rate limiting on scan endpoints
 - Add audit logging for all scans
@@ -433,9 +468,8 @@ If you were using v1.0:
 
 ## References
 
-- Docker Compose: https://docs.docker.com/compose/
-- FastAPI: https://fastapi.tiangolo.com/
-- nmap: https://nmap.org/
-- nikto: https://github.com/sullo/nikto
-- Network Isolation: https://docs.docker.com/network/
-
+- Docker Compose: <https://docs.docker.com/compose/>
+- FastAPI: <https://fastapi.tiangolo.com/>
+- nmap: <https://nmap.org/>
+- nikto: <https://github.com/sullo/nikto>
+- Network Isolation: <https://docs.docker.com/network/>

@@ -149,6 +149,11 @@ class DevelopmentConfig(BaseSettings):
     use_mock_requests: bool = Field(
         default=False, validation_alias="USE_MOCK_REQUESTS"
     )
+    dev_mode: bool = Field(
+        default=False,
+        validation_alias="DEV_MODE",
+        description="Enable dev mode (auto-generate UUIDs for local testing)"
+    )
 
 
 class MitigationPaths(BaseSettings):
