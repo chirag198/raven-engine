@@ -1,6 +1,6 @@
 """Request and response models for scanner APIs."""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ScanRequest(BaseModel):
@@ -8,6 +8,7 @@ class ScanRequest(BaseModel):
 
     target: str
     scan_type: str = "quick"
+    scan_id: str | None = Field(default=None, description="Optional scan ID from external system")
 
 
 class WebScanRequest(BaseModel):
@@ -44,6 +45,15 @@ class ConfigExposureRequest(BaseModel):
     files: list[str] | None = None
 
 
+class ScanResponse(BaseModel):
+    """Async scan submission response."""
+
+    status: str
+    scan_id: str
+    message: str
+    target: str
+
+
 class VulnerabilityResponse(BaseModel):
     """Unified vulnerability scan response."""
 
@@ -60,6 +70,8 @@ class MitigationRequest(BaseModel):
     source_code_path: str
     output_path: str = "output"
     source_language: str = "python"
+    scan_id: str | None = Field(default=None, description="Optional scan ID to link mitigation")
+    mitigation_id: str | None = Field(default=None, description="Optional mitigation ID from external system")
 
 
 class MitigationResponse(BaseModel):
