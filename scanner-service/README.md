@@ -4,9 +4,9 @@
 
 ## Overview
 
-The Scanner Service is a dedicated, isolated container that runs security scanning tools (nmap, nikto) on a private Docker network. This design provides:
+The Scanner Service is a dedicated, isolated container that runs security scanning tools on a private Docker network. **All new scanning tools (e.g. CodeQL) are installed in this image only**—not on the backend or host. This design provides:
 
-- **Tool Isolation**: All security tools run in a separate container
+- **Tool Isolation**: All security tools (nmap, nikto, CodeQL) run in this container
 - **Network Isolation**: No direct access from localhost (security best practice)
 - **No Internet Access**: Runs on isolated Docker network with no outbound connectivity
 - **API-First**: All scanning operations via HTTP REST API

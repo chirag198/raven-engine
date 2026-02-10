@@ -28,7 +28,8 @@ class ScanService:
     SYSTEM_SCANS = ("system", "system-quick", "system-full", "system-vuln")
     WEB_SCANS = ("web",)
     CODE_SCANS = ("code",)
-    ALL_SCAN_TYPES = SYSTEM_SCANS + WEB_SCANS + CODE_SCANS
+    API_SCANS = ("api", "api-vuln")
+    ALL_SCAN_TYPES = SYSTEM_SCANS + WEB_SCANS + CODE_SCANS + API_SCANS
 
     @classmethod
     def is_valid_scan_type(cls, scan_type: str) -> bool:
@@ -147,3 +148,20 @@ class ScanService:
             Exception: If scan fails.
         """
         return cls.execute_scan("code", target, **kwargs)
+
+    @classmethod
+    def execute_api_scan(
+        cls,
+        target: str,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Execute API vulnerability scan (over-exposure, IDOR).
+
+        Args:
+            target: API base URL.
+            **kwargs: openapi_spec_url, auth_headers, timeout.
+
+        Returns:
+            API scan results with vulnerabilities.
+        """
+        return cls.execute_scan("api", target, **kwargs)

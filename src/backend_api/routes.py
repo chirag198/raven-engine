@@ -13,10 +13,14 @@ from fastapi import APIRouter, HTTPException
 
 from src.backend_api.models import (
     AIReadinessResponse,
+    APIScanRequest,
+    CodeScanRequest,
     MitigationRequest,
     MitigationResponse,
     ScanRequest,
     ScanResponse,
+    SystemMitigationRequest,
+    SystemRollbackRequest,
     VulnerabilityResponse,
     WebScanRequest,
 )
@@ -354,14 +358,15 @@ async def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
         response.raise_for_status()
         mitigator_response = response.json()
 
-        # Use our mitigation_id (service may return its own internal ID)
+        # Use mitigator's job_id so client can poll GET /api/jobs/{workflow_id} successfully
+        mitigator_job_id = mitigator_response.get("job_id") or mitigation_id
         status = mitigator_response.get("status", "queued")
 
-        logger.info(f"Mitigation job {mitigation_id} queued successfully in mitigator service")
+        logger.info(f"Mitigation job {mitigation_id} -> mitigator job {mitigator_job_id} queued successfully")
 
         return {
             "status": status,
-            "workflow_id": mitigation_id,
+            "workflow_id": mitigator_job_id,
             "message": mitigator_response.get("message", "Mitigation job submitted successfully"),
             "output_path": None,
             "checkpoint_path": None,
@@ -391,6 +396,101 @@ async def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
     except Exception as e:
         logger.error(f"Failed to submit mitigation job: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.post("/api/system-mitigate", tags=["mitigation"])
+async def system_mitigate(request: SystemMitigationRequest) -> dict[str, Any]:
+    """Run system (nmap) mitigation with optional execution on target container.
+
+    Uses gateway mitigator + execution agent. If user_consent_to_execute is False,
+    runs commands in target (dry run) and returns output with disclaimer. If True,
+    runs for real and supports rollback on failure or via POST /api/system-mitigate/rollback.
+    """
+    import json as _json
+
+    vulnerability_context = request.vulnerability_context
+    if vulnerability_context is None and request.scan_id:
+        job_manager = get_job_manager()
+        job_data = job_manager.get_job_status(request.scan_id)
+        if not job_data:
+            raise HTTPException(status_code=404, detail=f"Scan {request.scan_id} not found")
+        if job_data.get("status") != "completed" or not job_data.get("result"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Scan {request.scan_id} not completed or has no result",
+            )
+        raw = job_data.get("result")
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8")
+        result = _json.loads(raw) if isinstance(raw, str) else raw
+        vulnerability_context = {
+            "vulnerabilities": result.get("vulnerabilities", []),
+            "results": result.get("results", result),
+        }
+    if vulnerability_context is None:
+        vulnerability_context = {"vulnerabilities": [], "results": {}}
+
+    try:
+        result = await MitigationService.execute_mitigation(
+            mitigation_type="system",
+            target=request.target,
+            vulnerability_context=vulnerability_context,
+            auto_fix=True,
+            user_consent_to_execute=request.user_consent_to_execute,
+            allow_dangerous_actions=request.allow_dangerous_actions,
+        )
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        logger.exception("System mitigation failed")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.post("/api/code-scan", tags=["scanning"])
+def code_scan(request: CodeScanRequest) -> dict[str, Any]:
+    """Run CodeQL code scan on source path. Returns vulnerabilities and SARIF path."""
+    try:
+        result = ScanService.execute_code_scan(
+            target=request.source_path,
+            language=request.language,
+        )
+        return result
+    except Exception as e:
+        logger.exception("Code scan failed")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.post("/api/api-scan", tags=["scanning"])
+def api_scan(request: APIScanRequest) -> dict[str, Any]:
+    """Run API vulnerability scan (over-exposure, IDOR)."""
+    try:
+        result = ScanService.execute_api_scan(
+            target=request.target,
+            openapi_spec_url=request.openapi_spec_url,
+        )
+        return result
+    except Exception as e:
+        logger.exception("API scan failed")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.post("/api/system-mitigate/rollback", tags=["mitigation"])
+async def system_mitigate_rollback(request: SystemRollbackRequest) -> dict[str, Any]:
+    """Run rollback for a previous system mitigation (user-triggered)."""
+    from src.common.execution import get_execution_agent
+
+    agent = get_execution_agent(container_name=request.target)
+    exec_result = agent.run_rollback_only(
+        commands=request.commands,
+        allow_dangerous=request.allow_dangerous_actions,
+    )
+    return {
+        "success": exec_result.success,
+        "rollback_performed": True,
+        "rollback_output": exec_result.rollback_output,
+        "message": exec_result.message,
+    }
 
 
 @router.get("/api/jobs/{job_id}", tags=["jobs"])

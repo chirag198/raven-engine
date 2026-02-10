@@ -29,6 +29,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # ============================================================================
+# Install CodeQL CLI (code scan tool - scanner image only)
+# ============================================================================
+# CodeQL bundle: CLI + queries; download at build time (runtime has no network)
+ARG CODEQL_BUNDLE_VERSION=codeql-bundle-v2.24.1
+RUN wget -q "https://github.com/github/codeql-action/releases/download/${CODEQL_BUNDLE_VERSION}/codeql-bundle-linux64.tar.gz" -O /tmp/codeql.tar.gz \
+    && tar -xzf /tmp/codeql.tar.gz -C /opt \
+    && rm /tmp/codeql.tar.gz \
+    && CODEQL_DIR="$(ls -d /opt/codeql* 2>/dev/null | head -1)" \
+    && mv "$CODEQL_DIR" /opt/codeql-bundle \
+    && ln -sf /opt/codeql-bundle/codeql /usr/local/bin/codeql
+ENV PATH="/opt/codeql-bundle:$PATH"
+
+# ============================================================================
 # Install Python Dependencies
 # ============================================================================
 RUN pip3 install --no-cache-dir \

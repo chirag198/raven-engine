@@ -36,8 +36,16 @@ class SystemScannerService(BaseScanner):
         logger.info("SystemScannerService: scanning %s (%s)", target, scan_type)
 
         try:
-            # Map scan_type to nmap variant
-            nmap_type = "quick" if "quick" in scan_type.lower() else "full"
+            # Map scan_type to nmap variant (quick, full, vuln); default to full for unknown
+            _st = scan_type.lower()
+            if "quick" in _st:
+                nmap_type = "quick"
+            elif "vuln" in _st:
+                nmap_type = "vuln"
+            elif "full" in _st:
+                nmap_type = "full"
+            else:
+                nmap_type = "full"
             
             # Call remote scanner service
             logger.debug(f"Calling scanner service: {self.SCANNER_SERVICE_URL}/scan/nmap")

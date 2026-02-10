@@ -8,9 +8,9 @@ A distributed, modular security scanning and vulnerability remediation system us
 
 **For complete architecture documentation, design decisions, and implementation roadmap:**
 
-👉 **Read:** [ARCHITECTURE.md](ARCHITECTURE.md)
+👉 **Read:** [ARCHITECTURE.md](ARCHITECTURE.md) · **Implementation plan:** [COMBINED_RAVEN_IMPLEMENTATION_PLAN.md](COMBINED_RAVEN_IMPLEMENTATION_PLAN.md)
 
-This document covers:
+ARCHITECTURE.md covers:
 
 - Unified Scanner-Mitigator architecture
 - 5-year evolution roadmap (Service → Registry → Orchestrator → AI-Native)
@@ -25,21 +25,35 @@ This document covers:
 
 ## 🎯 Overview
 
-Raven Engine provides an end-to-end vulnerability scanning pipeline:
+Raven Engine provides an end-to-end vulnerability scanning and mitigation pipeline:
 
-1. **Scanning**: System, web, and code analysis via distributed workers
-2. **Orchestration**: Redis-based job queue with autonomous pinger service
-3. **Remediation**: LangChain-powered AI agents for vulnerability fixing
-4. **Results**: Centralized tracking and reporting
+1. **Scanning**: System (nmap), web (nikto), code (CodeQL), and API vulnerability scans via the Scanner Service
+2. **Orchestration**: Redis-based job queue; all scanning tools run only in Scanner/Mitigator Docker images
+3. **Remediation**: LangChain agents, execution agent (with consent/dry run/rollback), and GitHub PR-based fixes
+4. **Results**: Centralized tracking, execution output, and rollback support
+
+### Current Capabilities
+
+| Capability | Description | API / Service |
+|-------------|-------------|----------------|
+| **System scan (nmap)** | Quick, full, and vuln scan roster; results as vulnerability report | `POST /api/scan` → Scanner Service |
+| **Web scan** | Nikto and web vulnerability checks | `POST /api/web-vuln-scan` → Scanner Service |
+| **Code scan (CodeQL)** | Static analysis via CodeQL (runs in Scanner container only) | `POST /api/code-scan` → Scanner Service `/scan/codeql` |
+| **API vulnerability scan** | Over-exposure, IDOR, sensitive data checks (optional OpenAPI spec) | `POST /api/api-scan` → Backend (scanner gateway) |
+| **System mitigation** | LLM-generated commands; execution on target with user consent or dry run; rollback on failure or on demand | `POST /api/system-mitigate`, `POST /api/system-mitigate/rollback` |
+| **SARIF/code mitigation** | AI-driven code fixes: submit job with SARIF + source path; Mitigator runs VulnerabilityRemediationWorkflow in background (LangGraph + LLM); poll `GET /api/jobs/{id}` for status until completed/failed | `POST /api/mitigate` → Mitigator Service → background workflow; `GET /api/jobs/{id}` |
+| **GitHub PR mitigation** | Create branch, commit fixes, open PR for code/API findings (credentials via request or `GITHUB_TOKEN`) | Used by code/API mitigation flows |
+
+**Tool placement**: All new scanning tools (e.g. CodeQL) are installed only in the **Scanner Service** or **Mitigator Service** Docker images—never on the backend or host.
 
 ### Key Components (Microservices Architecture)
 
 | Component | Purpose | Port | Network |
 |-----------|---------|------|--------|
-| **Backend API** | REST orchestrator, calls services via HTTP | 8000 | Public |
-| **Scanner Service** | nmap, nikto, security scanning tools | 8100 | Internal (isolated) |
-| **Mitigator Service** | LangChain agents for vulnerability remediation | 8200 | Internal (isolated) |
-| **Target Machine** | Vulnerable Ubuntu/Debian app for testing | 8080/3306/2121/2222 | Internal |
+| **Backend API** | REST orchestrator, scanner/mitigator gateways, execution agent wiring | 8000 | Public |
+| **Scanner Service** | nmap, nikto, **CodeQL**; all scanning tools run here only | 8100 | Internal (isolated) |
+| **Mitigator Service** | Runs SARIF-based remediation: queues jobs, runs VulnerabilityRemediationWorkflow (LangGraph + LLM) in background; requires LLM (e.g. Ollama) for real fixes | 8200 | Internal (isolated) |
+| **Target Machine (raven-target)** | Throwaway test container (Apache, MySQL, SSH, FTP); used for scans and mitigation dry run/live | 8080/3306/2121/2222 | Internal |
 | **Redis** | Job queue & async processing | 6379 | Internal |
 | **Ollama** | Local LLM inference (runs on host) | 11434 | Host machine |
 | **docker network** | Isolated bridge network (raven-network) | - | Internal only |
@@ -92,68 +106,76 @@ curl http://localhost:8200/health      # Mitigator Service
 
 ```
 raven-engine/
-├── backend-api/            # FastAPI orchestration layer
-│   ├── app.py              # Main app + routes
-│   └── routes.py           # /api/scan, /api/mitigate endpoints
+├── src/
+│   ├── backend_api/           # FastAPI app, routes, models
+│   │   ├── app.py             # Main app
+│   │   ├── routes.py          # /api/scan, /api/mitigate, /api/code-scan, /api/api-scan, /api/system-mitigate, etc.
+│   │   └── models.py          # Request/response models
+│   ├── services/              # Scanner & mitigator gateways
+│   │   ├── scanner_gateway/   # ScanService, system/web/code/API scanners
+│   │   └── mitigator_gateway/ # MitigationService, execution agent integration
+│   ├── common/
+│   │   ├── execution/         # Execution agent (run commands on target, dry run, rollback, safety)
+│   │   ├── github/            # GitHub PR tools (branch, commit, open PR)
+│   │   └── agents/            # Agent registry, implementations
+│   ├── mitigator/             # LangChain agent workflows, tools
+│   └── utils/                 # Logging, helpers
 │
-├── scanner-service/        # Isolated container (port 8100)
-│   ├── Dockerfile          # Contains: nmap, nikto, tools
-│   └── app.py              # FastAPI service (/scan/nmap, /scan/nikto)
+├── scanner-service/           # Isolated container (port 8100) – all scanning tools here
+│   ├── Dockerfile             # nmap, nikto, CodeQL CLI
+│   └── app.py                 # /scan/nmap, /scan/nikto, /scan/codeql
 │
-├── mitigator-service/      # Isolated container (port 8200)
-│   ├── Dockerfile          # Contains: LangChain, LLMChain
-│   └── app.py              # FastAPI service (/mitigate, /mitigate/status)
+├── mitigator-service/         # Isolated container (port 8200)
+│   ├── Dockerfile             # LangChain, LLM, copies settings.py for LLM config
+│   └── app.py                 # /mitigate (queue + background workflow), /mitigate/status/{id}
 │
-├── target/                 # Vulnerable machine (port 8080+)
-│   ├── Dockerfile          # Debian slim: Apache, MySQL, SSH, FTP
-│   └── www/                # Vulnerable web application
+├── target/                    # Throwaway test container (raven-target)
+│   ├── Dockerfile             # Debian: Apache, MySQL, SSH, FTP
+│   ├── www/                   # Vulnerable web app
+│   └── SAMPLE_README.md      # Sample code/API for testing
 │
-├── src/                    # Backend source code
-│   ├── backend_api/        # API routes & models
-│   ├── services/           # Scanner/Mitigator gateways
-│   ├── mitigator/          # LangGraph agent workflows
-│   └── utils/              # Logging, helpers
-│
-├── docker-compose.yml      # All services + profiles
-├── Dockerfile              # Backend API multi-stage build
-├── .env.example            # Configuration template
-├── ARCHITECTURE.md         # Design & patterns
-└── README.md              # This file
+├── input/                     # Mounted as /app/input for code scan (e.g. input/code)
+├── docker-compose.yml         # Services, volumes (./input for code scan)
+├── Dockerfile                 # Backend API build
+├── COMBINED_RAVEN_IMPLEMENTATION_PLAN.md   # Implementation plan
+├── ARCHITECTURE.md            # Design & patterns
+└── README.md                  # This file
 ```
 
 ## 🔄 Data Flow (Microservices)
 
 ```
-Client Request to Backend API (8000)
-    ↓
-[Scanning]
-  POST /api/scan
-  ↓
-  Backend validates request
-  ↓
-  HTTP POST to Scanner Service (8100)
-  ↓
-  nmap/nikto executes inside isolated container
-  ↓
-  Returns results to Backend
-  ↓
-  Backend returns to client
+Client → Backend API (8000)
 
-[Mitigation]
-  POST /api/mitigate
-  ↓
-  Backend validates SARIF + source paths
-  ↓
-  HTTP POST to Mitigator Service (8200)
-  ↓
-  LangChain agents analyze & generate patches
-  ↓
-  Returns job_id to Backend
-  ↓
-  Backend returns to client
-  ↓
-  Client polls /api/jobs/{job_id} for status
+[System scan]   POST /api/scan
+  → Scanner Service: /scan/nmap (quick|full|vuln) → vulnerability report
+
+[Web scan]     POST /api/web-vuln-scan
+  → Scanner Service: nikto + web checks → vulnerabilities
+
+[Code scan]    POST /api/code-scan  (source_path, language)
+  → Scanner Service: /scan/codeql (CodeQL in scanner image only) → SARIF + vulnerabilities
+
+[API scan]     POST /api/api-scan   (target URL, optional OpenAPI spec)
+  → Backend: API vulnerability scanner (IDOR, over-exposure) → vulnerabilities
+
+[System mitigation]  POST /api/system-mitigate  (target, vulnerability_context|scan_id, user_consent_to_execute)
+  → MitigationService → LLM command generation → Execution agent (dry run or live on raven-target)
+  → Rollback on failure or via POST /api/system-mitigate/rollback
+
+[SARIF mitigation]  POST /api/mitigate  (sarif_report_path, source_code_path, source_language, output_path)
+  → Backend → Mitigator Service: validate paths, create job (queued), start background task
+  → Background: build MitigationConfig, WorkflowFactory.execute_workflow (vulnerability_remediation)
+  → Client polls GET /api/jobs/{workflow_id} until status is completed or failed
 ```
+
+### SARIF mitigation workflow (lifecycle)
+
+1. **Submit** – `POST /api/mitigate` with SARIF path, source path, language, output path. Backend forwards to Mitigator; Mitigator validates paths, creates a job with status `queued`, starts a background task, and returns `job_id` (exposed as `workflow_id` by the backend).
+2. **Background run** – The mitigator runs `VulnerabilityRemediationWorkflow`: copies the project to output, sets up tool context, runs the remediator agent (via configured LLM). Status moves to `running`, then `completed` (with result) or `failed` (with error).
+3. **Poll** – Client calls `GET /api/jobs/{workflow_id}` until `status` is `completed` or `failed`. Result and error details are in the response.
+
+LLM (e.g. Ollama) must be configured and reachable by the Mitigator container for real fixes; otherwise the workflow completes but uses a no-op agent.
 
 ## 💻 Development
 
@@ -243,6 +265,7 @@ REDIS_DB=0                                 # Redis database
 # Service URLs (Docker)
 SCANNER_SERVICE_URL=http://scanner-service:8100
 MITIGATOR_SERVICE_URL=http://mitigator-service:8200
+TARGET_CONTAINER_NAME=raven-target   # For execution agent (system mitigation)
 
 # Logging
 LOG_LEVEL=INFO                             # DEBUG, INFO, WARNING, ERROR
@@ -280,20 +303,61 @@ docker compose exec scanner-service curl http://localhost:8100/health
 docker compose exec mitigator-service curl http://localhost:8200/health
 ```
 
-### Submit Scan Job
+### Submit System Scan (nmap: quick, full, vuln)
 
 ```bash
 curl -X POST http://localhost:8000/api/scan \
   -H "Content-Type: application/json" \
+  -d '{"target": "raven-target", "scan_type": "system-quick"}'
+# scan_type: system-quick | system-full | system-vuln
+```
+
+### Submit Code Scan (CodeQL, runs in Scanner container)
+
+```bash
+# Place source in ./input/code; in Docker, use source_path=/app/input/code
+curl -X POST http://localhost:8000/api/code-scan \
+  -H "Content-Type: application/json" \
+  -d '{"source_path": "/app/input/code", "language": "python"}'
+```
+
+### Submit API Vulnerability Scan
+
+```bash
+curl -X POST http://localhost:8000/api/api-scan \
+  -H "Content-Type: application/json" \
+  -d '{"target": "http://api:8080", "openapi_spec_url": null}'
+```
+
+### Submit System Mitigation (with optional execution on target)
+
+```bash
+# Dry run (run commands in raven-target, return output; no rollback)
+curl -X POST http://localhost:8000/api/system-mitigate \
+  -H "Content-Type: application/json" \
   -d '{
-    "target": "192.168.1.1",
-    "scan_type": "nmap"
+    "target": "raven-target",
+    "vulnerability_context": { "vulnerabilities": [], "results": {} },
+    "user_consent_to_execute": false
+  }'
+
+# With consent: run for real; rollback on failure or via POST /api/system-mitigate/rollback
+curl -X POST http://localhost:8000/api/system-mitigate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "target": "raven-target",
+    "scan_id": "<completed_scan_id>",
+    "user_consent_to_execute": true,
+    "allow_dangerous_actions": false
   }'
 ```
 
-### Submit Mitigation Job
+### Submit SARIF Mitigation Job (Mitigator Service)
+
+The mitigator queues the job and runs the **VulnerabilityRemediationWorkflow** in the background (LangGraph + LLM). Use the returned `workflow_id` to poll until the job completes. Paths must exist in the container (e.g. under `/app/input`, `/app/output`). An LLM (e.g. Ollama) must be configured for real code fixes.
 
 ```bash
+# Submit (returns immediately with workflow_id)
 curl -X POST http://localhost:8000/api/mitigate \
   -H "Content-Type: application/json" \
   -d '{
@@ -302,12 +366,19 @@ curl -X POST http://localhost:8000/api/mitigate \
     "source_language": "python",
     "output_path": "/app/output"
   }'
+
+# Poll until status is "completed" or "failed" (use workflow_id from the response)
+curl http://localhost:8000/api/jobs/{workflow_id}
 ```
 
 ### Check Job Status
 
 ```bash
+# Mitigation job (SARIF) – status: queued | running | completed | failed
 curl http://localhost:8000/api/jobs/{job_id}
+
+# Scan job status
+curl http://localhost:8000/api/scan/status/{scan_id}
 ```
 
 ### View Redis Data
@@ -335,18 +406,22 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for:
 
 | Document | Purpose |
 |----------|---------|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Design, components, evolution roadmap |
+| [COMBINED_RAVEN_IMPLEMENTATION_PLAN.md](COMBINED_RAVEN_IMPLEMENTATION_PLAN.md) | Execution agent, nmap roster, CodeQL, API scan, PR mitigation |
+| [scanner-service/README.md](scanner-service/README.md) | Scanner Service (nmap, nikto, CodeQL) |
+| Mitigator Service | Runs SARIF mitigation in background (VulnerabilityRemediationWorkflow); poll `/api/jobs/{id}` for status. |
+| [target/SAMPLE_README.md](target/SAMPLE_README.md) | Sample code/API for testing in raven-target |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development guide & conventions |
-| [STRUCTURE.md](STRUCTURE.md) | Architecture & module overview |
-| [ROOT_FOLDER_GUIDE.md](ROOT_FOLDER_GUIDE.md) | Root directory organization |
-| [REORG_COMPLETE.md](REORG_COMPLETE.md) | Reorganization reference |
 
 ## 🔐 Security
 
 - **Isolated Docker network** (raven-network): No internet access
 - **Service ports** internal only: Scanner (8100) & Mitigator (8200) on 127.0.0.1
-- **Redis**: Internal-only, no host exposure (port 6379 mapped internally)
-- **No local tool execution**: All scanning/mitigation runs in isolated containers
-- **Environment variables**: Sensitive data (API keys) via .env, never in code
+- **Tools only in Scanner/Mitigator images**: nmap, nikto, CodeQL, etc. run only inside those containers—never on the backend or host
+- **No local tool execution**: All scanning and tool execution runs in isolated containers
+- **Execution agent safety**: Blocklist for dangerous commands (e.g. `rm -rf /`, firewall disable); override only with explicit `allow_dangerous_actions`
+- **raven-target**: Throwaway test container only; not for production
+- **Environment variables**: Sensitive data (API keys, `GITHUB_TOKEN`) via .env or request, never hardcoded
 - **Non-root users**: Services run as non-root (scanner, mitigator, raven users)
 - **Health checks**: All services have health endpoints with strict timeouts
 
@@ -471,7 +546,7 @@ curl http://localhost:11434/api/tags
 curl http://host.docker.internal:11434/api/tags
 
 # Check .env is set correctly
-grepOLLAMA_ENDPOINT .env
+grep OLLAMA_ENDPOINT .env
 ```
 
 ### Redis Connection Failed
@@ -543,12 +618,12 @@ kill -9 <PID>
 
 Contributions welcome! To add new scanners or mitigation strategies:
 
-1. **New Scanner**: Create in `scanner-service/app.py` or contribute to main app
-2. **New Mitigator**: Add LangChain agent to `mitigator-service/app.py`
-3. **New Tools**: Use in isolated service containers (no local execution)
+1. **New scanning tool**: Install and expose it in **scanner-service** only (see [scanner-service/README.md](scanner-service/README.md)); add an endpoint in `scanner-service/app.py` and call it from the backend gateway.
+2. **New mitigator flow**: Add or extend agents in `mitigator-service` or the backend mitigator gateway; use execution agent or GitHub PR tools as needed.
+3. **New tools**: Install only in Scanner or Mitigator Docker images—never on the backend or host.
 4. **Testing**: Run in demo profile: `docker compose --profile demo up`
 
-See [ARCHITECTURE.md](ARCHITECTURE.md#adding-new-capabilities) for patterns.
+See [ARCHITECTURE.md](ARCHITECTURE.md) and [COMBINED_RAVEN_IMPLEMENTATION_PLAN.md](COMBINED_RAVEN_IMPLEMENTATION_PLAN.md) for patterns.
 
 ---
 

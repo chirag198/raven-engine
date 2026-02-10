@@ -217,6 +217,40 @@ class MitigationResponse(BaseModel):
     checkpoint_path: str | None = Field(default=None, description="Path to saved checkpoints")
 
 
+class SystemMitigationRequest(BaseModel):
+    """Request for system (nmap) mitigation with optional execution on target."""
+
+    target: str = Field(..., description="Target container name or hostname (e.g. raven-target)")
+    vulnerability_context: dict | None = Field(default=None, description="Vulnerabilities and nmap results; if omitted, scan_id can be used to load")
+    scan_id: str | None = Field(default=None, description="Optional scan ID to load vulnerability_context from job result")
+    selected_issue_ids: list[str] | None = Field(default=None, description="Optional list of issue IDs to mitigate; if omitted, all are considered")
+    selected_vulnerabilities: list[dict] | None = Field(default=None, description="Optional list of selected vulnerability dicts")
+    user_consent_to_execute: bool = Field(default=False, description="If True, run remediation commands on target; if False, dry run (run and return output with disclaimer)")
+    allow_dangerous_actions: bool = Field(default=False, description="If True, allow commands that may disable firewall or modify OS files; requires explicit user confirmation")
+
+
+class SystemRollbackRequest(BaseModel):
+    """Request to run rollback for a previous system mitigation execution."""
+
+    target: str = Field(..., description="Target container name (e.g. raven-target)")
+    commands: list[dict] = Field(..., description="List of command dicts with rollback_cmd (e.g. from previous mitigation response commands_executed)")
+    allow_dangerous_actions: bool = Field(default=False, description="Allow dangerous rollback commands if needed")
+
+
+class CodeScanRequest(BaseModel):
+    """Request for code (CodeQL) scan."""
+
+    source_path: str = Field(..., description="Path to source code root (directory)")
+    language: str = Field(default="python", description="Primary language for CodeQL (python, javascript, etc.)")
+
+
+class APIScanRequest(BaseModel):
+    """Request for API vulnerability scan."""
+
+    target: str = Field(..., description="API base URL (e.g. http://api:8080)")
+    openapi_spec_url: str | None = Field(default=None, description="Optional OpenAPI spec URL to discover endpoints")
+
+
 class AIReadinessResponse(BaseModel):
     """AI system readiness check response."""
 

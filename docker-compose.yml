@@ -77,6 +77,8 @@ services:
       - ./.env:/app/.env:ro
       # Volume for job results
       - ./output:/app/output
+      # Code scan: same path as scanner so source_path (e.g. /app/input/code) is consistent
+      - ./input:/app/input:ro
 
   # Frontend API Gateway with Nginx (optional)
   # Provides reverse proxy and SSL termination
@@ -128,6 +130,9 @@ services:
     # dns: 127.0.0.1  # Comment out to enforce strict network isolation
     cap_drop:
       - NET_RAW
+    volumes:
+      # Code scan: mount source code dir so /scan/codeql can use source_path (e.g. /app/input/code)
+      - ./input:/app/input:ro
 
   # Vulnerable Target Machine (Demo & Testing)
   # Intentionally vulnerable Ubuntu machine for security testing

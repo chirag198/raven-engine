@@ -7,17 +7,14 @@ Responsibilities:
 - Generate hardening recommendations
 - Suggest firewall/service configuration changes
 - Create patch management plans
-
-Phase 5-6 Update:
-- Uses AgentRegistry for agent discovery
-- Composes sequential workflows with WorkflowComposer
-- No backward compatibility required per user request
-- Direct registry queries replace direct agent calls
+- Optionally run remediation commands on target via execution agent (with consent/dry run).
 """
 
 from typing import Any
 
 from src.common.agents.registry import AgentRegistry, WorkflowComposer
+from src.common.execution import get_execution_agent
+from src.common.execution.command_generator import generate_commands_from_remediation
 from src.services.mitigator_gateway.mitigators.base import BaseMitigator
 from src.utils.logger import get_logger
 
@@ -151,18 +148,56 @@ class SystemMitigator(BaseMitigator):
                 remediation_result.get("actions_taken", [])
             )
 
-            return {
+            recommendations = remediation_result.get("recommendations", [])
+            actions_taken = remediation_result.get("actions_taken", [])
+
+            result = {
                 "status": "success",
                 "target": target,
                 "mitigator_type": self.mitigator_type,
                 "mitigator_variant": self.variant,
                 "vulnerabilities_analyzed": vulnerabilities_analyzed,
                 "vulnerabilities_mitigated": vulnerabilities_mitigated,
-                "recommendations": remediation_result.get("recommendations", []),
-                "actions_taken": remediation_result.get("actions_taken", []),
+                "recommendations": recommendations,
+                "actions_taken": actions_taken,
                 "test_summary": test_result.get("test_summary", {}),
                 "workflow_results": workflow_results,
             }
+
+            # Generate commands and run via execution agent (dry run if no consent, live if consent)
+            user_consent = kwargs.get("user_consent_to_execute", False)
+            allow_dangerous = kwargs.get("allow_dangerous_actions", False)
+            # Always generate commands; then run (dry_run when consent is False, live when True)
+            commands = await generate_commands_from_remediation(
+                recommendations=recommendations,
+                actions_taken=actions_taken,
+                target=target,
+                nmap_results=context.get("nmap_results"),
+            )
+            if commands:
+                agent = get_execution_agent(container_name=target)
+                dry_run = not user_consent
+                exec_result = agent.run_commands(
+                    commands=commands,
+                    dry_run=dry_run,
+                    allow_dangerous=allow_dangerous,
+                )
+                result["execution_output"] = [
+                    {"cmd": o.get("cmd"), "stdout": o.get("stdout"), "stderr": o.get("stderr"), "success": o.get("success")}
+                    for o in exec_result.output_per_command
+                ]
+                result["execution_success"] = exec_result.success
+                result["rollback_performed"] = exec_result.rollback_performed
+                result["rollback_output"] = exec_result.rollback_output
+                result["execution_message"] = exec_result.message
+                result["rollback_available"] = bool(any(c.get("rollback_cmd") for c in commands))
+                result["commands_executed"] = commands
+            else:
+                result["execution_output"] = []
+                result["execution_success"] = True
+                result["rollback_available"] = False
+
+            return result
 
         except Exception as e:
             logger.error(f"System mitigation failed for {target}: {e}", exc_info=True)
