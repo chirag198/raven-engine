@@ -53,11 +53,11 @@ class LLMConfig(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # Provider selection: "ollama", "openai", "azure", or "auto" (tries in priority order)
+    # Provider selection: "ollama", "openai", "azure", "dial", or "auto" (tries in priority order)
     provider: str = Field(
         default="auto",
         validation_alias="LLM_PROVIDER",
-        description="LLM provider: 'ollama', 'openai', 'azure', or 'auto'",
+        description="LLM provider: 'ollama', 'openai', 'azure', 'dial', or 'auto'",
     )
     model: str = Field(default="mistral", validation_alias="LLM_MODEL")
     langchain_api_key: str = Field(default="", validation_alias="LANGCHAIN_API_KEY")
@@ -66,6 +66,18 @@ class LLMConfig(BaseSettings):
     azure_openai_endpoint: str = Field(default="", validation_alias="AZURE_OPENAI_ENDPOINT")
     use_ollama: bool = Field(default=True, validation_alias="USE_OLLAMA")
     ollama_endpoint: str = Field(default="http://localhost:11434", validation_alias="OLLAMA_ENDPOINT")
+
+    # EPAM DIAL configuration (Azure OpenAI-compatible)
+    dial_api_key: str = Field(default="", validation_alias="DIAL_API_KEY")
+    dial_endpoint: str = Field(
+        default="https://ai-proxy.lab.epam.com",
+        validation_alias="DIAL_ENDPOINT"
+    )
+    dial_deployment: str = Field(default="", validation_alias="DIAL_DEPLOYMENT")
+    dial_api_version: str = Field(
+        default="2024-02-01",
+        validation_alias="DIAL_API_VERSION"
+    )
 
     @field_validator("model")
     @classmethod
