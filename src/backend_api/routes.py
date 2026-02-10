@@ -15,10 +15,14 @@ from src.backend_api.models import (
     AIReadinessResponse,
     APIScanRequest,
     CodeScanRequest,
+    MitigationListResponse,
     MitigationRequest,
     MitigationResponse,
+    MitigationSummaryItem,
+    ScanListResponse,
     ScanRequest,
     ScanResponse,
+    ScanSummaryItem,
     SystemMitigationRequest,
     SystemRollbackRequest,
     VulnerabilityResponse,
@@ -34,6 +38,74 @@ from src.mitigator.enums import SupportedLanguages
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+async def _execute_scan_background(scan_id: str, target: str, scan_type_str: str) -> None:
+    """Execute scan in background and update job status.
+    
+    Args:
+        scan_id: Scan job identifier
+        target: Target to scan
+        scan_type_str: Type of scan to execute
+    """
+    job_manager = get_job_manager()
+    
+    try:
+        job_manager.set_processing(scan_id)
+        logger.info(f"Background scan started: {scan_id}")
+
+        # Execute blocking scan in a worker thread so the event loop stays responsive
+        result = await asyncio.to_thread(
+            ScanService.execute_system_scan,
+            target=target,
+            variant=scan_type_str,
+        )
+        
+        job_manager.set_completed(scan_id, result)
+        logger.info(f"Background scan completed: {scan_id}")
+        
+    except Exception as scan_error:
+        logger.error(f"Background scan failed for {scan_id}: {scan_error}", exc_info=True)
+        job_manager.set_failed(scan_id, str(scan_error))
+
+
+async def _execute_system_mitigation_background(
+    mitigation_id: str,
+    target: str,
+    vulnerability_context: dict[str, Any],
+    user_consent_to_execute: bool,
+    allow_dangerous_actions: bool,
+) -> None:
+    """Execute system mitigation in background and update job status."""
+    job_manager = get_job_manager()
+
+    try:
+        job_manager.set_processing(mitigation_id)
+        logger.info("Background system mitigation started: %s", mitigation_id)
+
+        def _run_mitigation_sync() -> dict[str, Any]:
+            return asyncio.run(
+                MitigationService.execute_mitigation(
+                    mitigation_type="system",
+                    target=target,
+                    vulnerability_context=vulnerability_context,
+                    auto_fix=True,
+                    user_consent_to_execute=user_consent_to_execute,
+                    allow_dangerous_actions=allow_dangerous_actions,
+                )
+            )
+
+        result = await asyncio.to_thread(_run_mitigation_sync)
+        job_manager.set_completed(mitigation_id, result)
+        logger.info("Background system mitigation completed: %s", mitigation_id)
+    except Exception as mitigation_error:
+        logger.error(
+            "Background system mitigation failed for %s: %s",
+            mitigation_id,
+            mitigation_error,
+            exc_info=True,
+        )
+        job_manager.set_failed(mitigation_id, str(mitigation_error))
 
 
 @router.get("/", tags=["health"])
@@ -119,80 +191,83 @@ def ai_readiness() -> dict[str, Any]:
         }
 
 
-@router.post("/api/scan", tags=["scanning"])
-def scan_nmap(request: ScanRequest) -> dict[str, Any]:
+@router.post("/api/scan", response_model=ScanResponse, tags=["scanning"])
+async def scan_nmap(request: ScanRequest) -> dict[str, Any]:
     """Submit system scan to job queue.
 
+    Demo mode (DEV_MODE=true): scan_id is optional; if omitted, one is generated.
+    Production: scan_id is required. In both modes, a scan_id that is already
+    in use (stored in Redis) is rejected with 409. Scan IDs and job state are
+    stored in Redis for GET /api/jobs/{job_id}.
+
     Args:
-        request: Scan request with target, scan_type, and optional scan_id.
+        request: Scan request with target, scan_type, and optional scan_id (required in production).
 
     Returns:
-        Scan submission response with scan_id for tracking.
-
-    Raises:
-        HTTPException: If job submission fails or scan_id missing in production.
+        Scan submission response including scan_id for tracking.
     """
     from settings import Settings
     config = Settings()
-    
-    # In production, scan_id MUST be provided
-    # In dev mode, auto-generate UUID for local testing
-    if not request.scan_id:
-        if not config.development.dev_mode:
-            logger.error("scan_id is required in production mode")
+    job_manager = get_job_manager()
+
+    # Resolve scan_id: demo = optional (generate if missing); production = required.
+    # Reject if scan_id is already in use (any mode).
+    if config.development.dev_mode:
+        if request.scan_id:
+            if job_manager.get_job_status(request.scan_id) is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="scan_id already in use; each scan must have a unique ID.",
+                )
+            scan_id = request.scan_id
+        else:
+            scan_id = str(uuid.uuid4())
+            while job_manager.get_job_status(scan_id) is not None:
+                scan_id = str(uuid.uuid4())
+            logger.info(f"[DEV MODE] Auto-generated scan_id: {scan_id}")
+    else:
+        if not request.scan_id:
             raise HTTPException(
                 status_code=400,
-                detail="scan_id is required. Set DEV_MODE=true for auto-generation."
+                detail="scan_id is required in production mode. Set DEV_MODE=true for demo.",
             )
-        scan_id = str(uuid.uuid4())
-        logger.info(f"[DEV MODE] Auto-generated scan_id: {scan_id}")
-    else:
+        if job_manager.get_job_status(request.scan_id) is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="scan_id already in use; each scan must have a unique ID.",
+            )
         scan_id = request.scan_id
-    
-    logger.info(f"System scan requested: {request.target} ({request.scan_type}) [scan_id: {scan_id}]")
+
+    logger.info(f"System scan requested: {request.target} ({request.scan_type.value}) [scan_id: {scan_id}]")
 
     try:
-        # Submit scan job to Redis queue
-        job_manager = get_job_manager()
-        
+        scan_type_str = request.scan_type.value
         payload = {
             "target": request.target,
-            "scan_type": request.scan_type,
+            "scan_type": scan_type_str,
         }
-        
+
         success = job_manager.submit_job(
             job_id=scan_id,
             job_type="scan",
             target=request.target,
             payload=payload,
         )
-        
+
         if not success:
             logger.error(f"Failed to submit scan job {scan_id}")
             raise HTTPException(
                 status_code=503,
                 detail="Job queue unavailable. Check Redis connection."
             )
-        
-        # Execute scan immediately (sync for now, can be moved to worker later)
-        try:
-            job_manager.set_processing(scan_id)
-            
-            result = ScanService.execute_system_scan(
-                target=request.target,
-                variant=request.scan_type,
-            )
-            
-            job_manager.set_completed(scan_id, result)
-            
-        except Exception as scan_error:
-            logger.error(f"Scan execution failed for {scan_id}: {scan_error}")
-            job_manager.set_failed(scan_id, str(scan_error))
+
+        # Start scan execution in background (non-blocking)
+        asyncio.create_task(_execute_scan_background(scan_id, request.target, scan_type_str))
         
         return {
             "status": "queued",
             "scan_id": scan_id,
-            "message": "Scan submitted successfully",
+            "message": "Scan submitted successfully and will be processed in background",
             "target": request.target,
         }
         
@@ -201,49 +276,6 @@ def scan_nmap(request: ScanRequest) -> dict[str, Any]:
     except Exception as e:
         logger.error(f"Scan submission failed: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
-
-
-@router.get("/api/scan/status/{scan_id}", tags=["scanning"])
-def get_scan_status(scan_id: str) -> dict[str, Any]:
-    """Get scan job status and results.
-
-    Args:
-        scan_id: Scan job identifier.
-
-    Returns:
-        Scan status and results if completed.
-
-    Raises:
-        HTTPException: If scan not found.
-    """
-    logger.info(f"Scan status check: {scan_id}")
-    
-    job_manager = get_job_manager()
-    job_data = job_manager.get_job_status(scan_id)
-    
-    if not job_data:
-        logger.warning(f"Scan not found: {scan_id}")
-        raise HTTPException(status_code=404, detail=f"Scan {scan_id} not found")
-    
-    response = {
-        "scan_id": scan_id,
-        "status": job_data.get("status"),
-        "target": job_data.get("target"),
-        "created_at": job_data.get("created_at"),
-        "started_at": job_data.get("started_at"),
-        "completed_at": job_data.get("completed_at"),
-    }
-    
-    # Include result if completed
-    if job_data.get("status") == "completed" and job_data.get("result"):
-        import json
-        response["result"] = json.loads(job_data.get("result"))
-    
-    # Include error if failed
-    if job_data.get("status") == "failed" and job_data.get("error"):
-        response["error"] = job_data.get("error")
-    
-    return response
 
 
 @router.post("/api/web-vuln-scan", response_model=VulnerabilityResponse, tags=["scanning"])
@@ -274,13 +306,13 @@ def web_vulnerability_scan(request: WebScanRequest) -> dict[str, Any]:
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/api/mitigate", response_model=MitigationResponse, tags=["mitigation"])
-async def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
-    """Submit vulnerability mitigation job.
+@router.post("/api/mitigate-code", response_model=MitigationResponse, tags=["mitigation"])
+async def submit_mitigation_code_job(request: MitigationRequest) -> dict[str, Any]:
+    """Submit code (SARIF) mitigation job.
 
     Forwards request to Mitigator Service microservice (port 8200).
-    Jobs are queued asynchronously. API returns immediately with mitigation_id.
-    Client polls /api/jobs/{mitigation_id} to check status and retrieve results.
+    Jobs are queued asynchronously. API returns immediately with workflow_id.
+    Client polls /api/jobs/{workflow_id} to check status and retrieve results.
 
     Args:
         request: Mitigation request with paths, scan_id, optional mitigation_id.
@@ -426,25 +458,47 @@ async def system_mitigate(request: SystemMitigationRequest) -> dict[str, Any]:
         vulnerability_context = {
             "vulnerabilities": result.get("vulnerabilities", []),
             "results": result.get("results", result),
+            "target_facts": result.get("target_facts", None),  # Include target facts from scan
         }
     if vulnerability_context is None:
         vulnerability_context = {"vulnerabilities": [], "results": {}}
 
-    try:
-        result = await MitigationService.execute_mitigation(
-            mitigation_type="system",
+    job_manager = get_job_manager()
+    mitigation_id = str(uuid.uuid4())
+
+    success = job_manager.submit_job(
+        job_id=mitigation_id,
+        job_type="mitigation",
+        target=request.target,
+        payload={
+            "mitigation_type": "system",
+            "target": request.target,
+        },
+    )
+
+    if not success:
+        logger.error("Failed to submit system mitigation job %s", mitigation_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Job queue unavailable. Check Redis connection.",
+        )
+
+    asyncio.create_task(
+        _execute_system_mitigation_background(
+            mitigation_id=mitigation_id,
             target=request.target,
             vulnerability_context=vulnerability_context,
-            auto_fix=True,
             user_consent_to_execute=request.user_consent_to_execute,
             allow_dangerous_actions=request.allow_dangerous_actions,
         )
-        return result
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    except Exception as e:
-        logger.exception("System mitigation failed")
-        raise HTTPException(status_code=500, detail=str(e)) from e
+    )
+
+    return {
+        "status": "queued",
+        "job_id": mitigation_id,
+        "message": "System mitigation submitted successfully and will be processed in background",
+        "target": request.target,
+    }
 
 
 @router.post("/api/code-scan", tags=["scanning"])
@@ -509,6 +563,27 @@ async def get_job_status(job_id: str) -> dict[str, Any]:
     Raises:
         HTTPException: If job not found.
     """
+    job_manager = get_job_manager()
+    job_data = job_manager.get_job_status(job_id)
+    if job_data:
+        response = {
+            "job_id": job_id,
+            "status": job_data.get("status"),
+            "target": job_data.get("target"),
+            "created_at": job_data.get("created_at"),
+            "started_at": job_data.get("started_at"),
+            "completed_at": job_data.get("completed_at"),
+        }
+
+        if job_data.get("status") == "completed" and job_data.get("result"):
+            import json
+            response["result"] = json.loads(job_data.get("result"))
+
+        if job_data.get("status") == "failed" and job_data.get("error"):
+            response["error"] = job_data.get("error")
+
+        return response
+
     mitigator_service_url = os.getenv(
         "MITIGATOR_SERVICE_URL",
         "http://mitigator-service:8200"  # Docker network
@@ -517,7 +592,7 @@ async def get_job_status(job_id: str) -> dict[str, Any]:
     logger.debug(f"Job status requested: {job_id}")
 
     try:
-        # Query mitigator service for job status
+        # Query mitigator service for job status (code mitigation workflow)
         logger.debug(f"Calling mitigator service: {mitigator_service_url}/mitigate/status/{job_id}")
 
         response = requests.get(
@@ -566,4 +641,54 @@ async def get_job_status(job_id: str) -> dict[str, Any]:
         raise
     except Exception as e:
         logger.error(f"Failed to get job status {job_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.get("/api/mitigations", response_model=MitigationListResponse, tags=["mitigation"])
+def list_mitigations() -> dict[str, Any]:
+    """List all mitigation jobs with status (queued, running, completed, failed).
+
+    Data is read from the Mitigator Service. Most recent first.
+    """
+    mitigator_service_url = os.getenv(
+        "MITIGATOR_SERVICE_URL",
+        "http://mitigator-service:8200",
+    )
+    try:
+        response = requests.get(
+            f"{mitigator_service_url}/mitigate/jobs",
+            timeout=10,
+        )
+        response.raise_for_status()
+        data = response.json()
+        jobs = data.get("jobs", [])
+        items = [
+            MitigationSummaryItem(
+                job_id=j.get("job_id", ""),
+                status=j.get("status", "unknown"),
+                source_code_path=j.get("source_code_path"),
+                sarif_report_path=j.get("sarif_report_path"),
+                created_at=j.get("created_at"),
+                progress=j.get("progress", 0),
+                error=j.get("error"),
+            )
+            for j in jobs
+        ]
+        items.sort(key=lambda m: (m.created_at or ""), reverse=True)
+        return {"mitigations": items, "total": len(items)}
+    except requests.exceptions.ConnectionError as e:
+        logger.error(f"Cannot connect to mitigator service: {e}")
+        raise HTTPException(
+            status_code=503,
+            detail=f"Mitigator service unavailable: {str(e)}"
+        ) from e
+    except requests.exceptions.Timeout:
+        raise HTTPException(status_code=504, detail="Mitigator service timeout") from None
+    except requests.exceptions.HTTPError as e:
+        raise HTTPException(
+            status_code=e.response.status_code,
+            detail=f"Mitigator service error: {e.response.text}",
+        ) from e
+    except Exception as e:
+        logger.error(f"Failed to list mitigations: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e

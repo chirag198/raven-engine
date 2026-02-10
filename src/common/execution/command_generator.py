@@ -18,10 +18,14 @@ SYSTEM_COMMANDS_PROMPT = """You are a system hardening expert. Given remediation
 Rules:
 - Prefer a single command per fix when possible.
 - Each item must have: "cmd" (shell command to run), "rollback_cmd" (command to undo it), "description" (short human-readable reason).
-- Use ufw for firewall (e.g. close port 21: cmd "ufw deny 21", rollback_cmd "ufw allow 21").
+- Use the target's available firewall tool (iptables, ufw, or firewalld as indicated).
 - Use systemctl to stop services if needed (e.g. "systemctl stop vsftpd", rollback "systemctl start vsftpd").
-- Target is a Debian/Ubuntu-like container. Do NOT suggest rm -rf /, mkfs, or disabling the entire firewall unless explicitly required.
+- Target is a Debian/Ubuntu-like container running as root. Do NOT use sudo in commands - execute directly.
+- Do NOT suggest rm -rf /, mkfs, or disabling the entire firewall unless explicitly required.
 - Output ONLY a valid JSON array, no markdown or extra text.
+
+Target system facts:
+{target_facts}
 
 Recommendations and actions:
 {context}
@@ -34,6 +38,7 @@ async def generate_commands_from_remediation(
     actions_taken: list[Any],
     target: str = "Linux",
     nmap_results: dict[str, Any] | None = None,
+    target_facts: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Convert remediation output into executable commands with rollback.
 
@@ -42,6 +47,7 @@ async def generate_commands_from_remediation(
         actions_taken: List of actions_taken from VulnerabilityRemediator.
         target: Target description (e.g. hostname or "Linux").
         nmap_results: Optional nmap results for context.
+        target_facts: Optional target system facts (OS, firewall tools, services).
 
     Returns:
         List of {"cmd": str, "rollback_cmd": str, "description": str}.
@@ -56,13 +62,18 @@ async def generate_commands_from_remediation(
         context_parts.append(f"Nmap context: {json.dumps(nmap_results, default=str)[:1000]}")
     context = "\n".join(context_parts)
 
+    # Format target facts for the prompt
+    target_facts_str = ""
+    if target_facts:
+        target_facts_str = json.dumps(target_facts, default=str)[:1000]
+
     llm = get_language_model_client()
     if not llm:
         logger.warning("No LLM available for command generation; returning empty commands")
         return []
 
     try:
-        prompt = SYSTEM_COMMANDS_PROMPT.format(context=context)
+        prompt = SYSTEM_COMMANDS_PROMPT.format(context=context, target_facts=target_facts_str)
         response = await llm.ainvoke(prompt) if hasattr(llm, "ainvoke") else None
         if response is None:
             response = llm.invoke(prompt) if hasattr(llm, "invoke") else None

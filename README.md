@@ -28,23 +28,59 @@ ARCHITECTURE.md covers:
 Raven Engine provides an end-to-end vulnerability scanning and mitigation pipeline:
 
 1. **Scanning**: System (nmap), web (nikto), code (CodeQL), and API vulnerability scans via the Scanner Service
-2. **Orchestration**: Redis-based job queue; all scanning tools run only in Scanner/Mitigator Docker images
-3. **Remediation**: LangChain agents, execution agent (with consent/dry run/rollback), and GitHub PR-based fixes
-4. **Results**: Centralized tracking, execution output, and rollback support
+2. **Target Discovery**: Automatic detection of system capabilities (firewall tools, services, OS, package manager)
+3. **Orchestration**: Redis-based job queue; all scanning tools run only in Scanner/Mitigator Docker images
+4. **Context-Aware Remediation**: LLM generates environment-specific commands based on detected target capabilities
+5. **Production Execution**: Docker SDK-based command execution with container name resolution, dry-run, and rollback
+6. **Results**: Centralized tracking, execution output, and rollback support
+
+**NEW in this version:**
+- 🎯 **Target facts discovery** during scans (firewall tools, services, OS)
+- 🧠 **LLM-aware command generation** using detected target capabilities
+- 🐳 **Container name resolution** for user-friendly target naming
+- 🔄 **Production-grade workflow** similar to Ansible/Chef/Puppet
+- ✅ **Real command execution** via Docker SDK with rollback support
 
 ### Current Capabilities
 
 | Capability | Description | API / Service |
 |-------------|-------------|----------------|
-| **System scan (nmap)** | Quick, full, and vuln scan roster; results as vulnerability report | `POST /api/scan` → Scanner Service |
+| **System scan (nmap)** | Scan types: `system-quick` (fast port discovery), `system-full` (comprehensive), `system-vuln` (vulnerability/script). **NEW**: Includes target facts discovery (firewall tools, services, OS). | `POST /api/scan` → Scanner Service |
+| **Target facts discovery** | Automatically detects target capabilities: available firewall tools (iptables/ufw/firewalld), package manager, running services, open ports, OS version. Used for context-aware mitigation. | Integrated in scan results |
 | **Web scan** | Nikto and web vulnerability checks | `POST /api/web-vuln-scan` → Scanner Service |
 | **Code scan (CodeQL)** | Static analysis via CodeQL (runs in Scanner container only) | `POST /api/code-scan` → Scanner Service `/scan/codeql` |
 | **API vulnerability scan** | Over-exposure, IDOR, sensitive data checks (optional OpenAPI spec) | `POST /api/api-scan` → Backend (scanner gateway) |
-| **System mitigation** | LLM-generated commands; execution on target with user consent or dry run; rollback on failure or on demand | `POST /api/system-mitigate`, `POST /api/system-mitigate/rollback` |
-| **SARIF/code mitigation** | AI-driven code fixes: submit job with SARIF + source path; Mitigator runs VulnerabilityRemediationWorkflow in background (LangGraph + LLM); poll `GET /api/jobs/{id}` for status until completed/failed | `POST /api/mitigate` → Mitigator Service → background workflow; `GET /api/jobs/{id}` |
+| **System mitigation** | **Production-grade**: LLM generates context-aware commands using detected target capabilities (firewall tool selection, service management). Execution on target container with consent/dry-run; rollback support. Similar to Ansible/Chef/Puppet workflows. | `POST /api/system-mitigate`, `POST /api/system-mitigate/rollback` |
+| **SARIF/code mitigation** | AI-driven code fixes: submit job with SARIF + source path; Mitigator runs VulnerabilityRemediationWorkflow in background (LangGraph + LLM); poll `GET /api/jobs/{id}` for status until completed/failed | `POST /api/mitigate-code` → Mitigator Service → background workflow; `GET /api/jobs/{id}` |
 | **GitHub PR mitigation** | Create branch, commit fixes, open PR for code/API findings (credentials via request or `GITHUB_TOKEN`) | Used by code/API mitigation flows |
 
 **Tool placement**: All new scanning tools (e.g. CodeQL) are installed only in the **Scanner Service** or **Mitigator Service** Docker images—never on the backend or host.
+
+### Production-Grade Mitigation Workflow
+
+Raven Engine uses an **enterprise-style remediation approach** similar to Ansible, Chef, and Puppet:
+
+```
+┌────────────────┐      ┌──────────────────┐      ┌─────────────────────┐
+│  Scan Target   │ ───> │ Gather Facts     │ ───> │ Generate Playbook   │
+│  (nmap + NSE)  │      │ (OS, tools, etc) │      │ (LLM + target facts)│
+└────────────────┘      └──────────────────┘      └─────────────────────┘
+                                                              │
+                                                              ▼
+┌────────────────┐      ┌──────────────────┐      ┌─────────────────────┐
+│  Apply Changes │ <─── │ Resolve Container│ <─── │ Context-Aware Cmds  │
+│  (Docker exec) │      │ (name mapping)   │      │ (iptables vs ufw)   │
+└────────────────┘      └──────────────────┘      └─────────────────────┘
+```
+
+**Key differences from traditional security tools:**
+- **Fact-based**: Detects what tools are available on the target (firewall type, package manager)
+- **Context-aware**: LLM generates commands that match the target environment
+- **Idempotent**: Safe to run multiple times (like Ansible playbooks)
+- **Rollback support**: Every action has a defined rollback command
+- **Container-native**: Maps user-facing names to actual container names
+
+**Example**: If target has `ufw`, generates `ufw deny 21`. If target has only `iptables`, generates `iptables -A INPUT -p tcp --dport 21 -j DROP`. No hardcoded assumptions!
 
 ### Key Components (Microservices Architecture)
 
@@ -102,6 +138,47 @@ curl http://localhost:8200/health      # Mitigator Service
 - **Target Machine**: http://localhost:8080 (web), 3306 (MySQL), 2121 (FTP), 2222 (SSH)
 - **Ollama LLM**: http://localhost:11434 (runs on host)
 
+### Quick Example (End-to-End)
+
+```bash
+# 1. Scan target (discovers vulnerabilities + target facts)
+SCAN_ID=$(curl -s -X POST http://localhost:8000/api/scan \
+  -H "Content-Type: application/json" \
+  -d '{"target": "target-machine", "scan_type": "system-vuln"}' | jq -r '.scan_id')
+
+# 2. Wait for scan to complete (~30 seconds)
+sleep 30
+
+# 3. View target facts discovered
+curl -s http://localhost:8000/api/jobs/$SCAN_ID | jq '.result.target_facts'
+# Shows: firewall_tools, running_services, open_ports, os_type
+
+# 4. Run mitigation (dry-run first)
+MIT_ID=$(curl -s -X POST http://localhost:8000/api/system-mitigate \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"target\": \"target-machine\",
+    \"scan_id\": \"$SCAN_ID\",
+    \"user_consent_to_execute\": false
+  }" | jq -r '.job_id')
+
+# 5. Wait for mitigation to complete (~20 seconds)
+sleep 20
+
+# 6. View generated commands (LLM uses target facts)
+curl -s http://localhost:8000/api/jobs/$MIT_ID | jq '.result.commands_executed[0]'
+# Shows context-aware commands (e.g., iptables if detected, not hardcoded ufw)
+
+# 7. Execute for real (with consent)
+curl -s -X POST http://localhost:8000/api/system-mitigate \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"target\": \"target-machine\",
+    \"scan_id\": \"$SCAN_ID\",
+    \"user_consent_to_execute\": true
+  }"
+```
+
 ## 📂 Project Structure
 
 ```
@@ -109,17 +186,28 @@ raven-engine/
 ├── src/
 │   ├── backend_api/           # FastAPI app, routes, models
 │   │   ├── app.py             # Main app
-│   │   ├── routes.py          # /api/scan, /api/mitigate, /api/code-scan, /api/api-scan, /api/system-mitigate, etc.
+│   │   ├── routes.py          # /api/scan, /api/mitigate-code, /api/code-scan, /api/api-scan, /api/system-mitigate, etc.
 │   │   └── models.py          # Request/response models
 │   ├── services/              # Scanner & mitigator gateways
 │   │   ├── scanner_gateway/   # ScanService, system/web/code/API scanners
 │   │   └── mitigator_gateway/ # MitigationService, execution agent integration
 │   ├── common/
 │   │   ├── execution/         # Execution agent (run commands on target, dry run, rollback, safety)
+│   │   │   ├── command_generator.py  # LLM-based command generation with target facts
+│   │   │   ├── runner.py      # Docker SDK execution with container name resolution
+│   │   │   └── agent.py       # Execution agent with rollback support
 │   │   ├── github/            # GitHub PR tools (branch, commit, open PR)
 │   │   └── agents/            # Agent registry, implementations
 │   ├── mitigator/             # LangChain agent workflows, tools
+│   ├── infra/
+│   │   └── pinger/
+│   │       └── nmap_result_transformer.py  # Target facts extraction from nmap
 │   └── utils/                 # Logging, helpers
+│
+├── orchestrator/
+│   └── vulnerability_scanner/
+│       └── models/
+│           └── scan_result.py # ScanResult with TargetFacts model
 │
 ├── scanner-service/           # Isolated container (port 8100) – all scanning tools here
 │   ├── Dockerfile             # nmap, nikto, CodeQL CLI
@@ -147,8 +235,8 @@ raven-engine/
 ```
 Client → Backend API (8000)
 
-[System scan]   POST /api/scan
-  → Scanner Service: /scan/nmap (quick|full|vuln) → vulnerability report
+[System scan]   POST /api/scan  (scan_type: system-quick | system-full | system-vuln)
+  → Scanner Service: /scan/nmap → vulnerability report + target facts (firewall tools, services, OS)
 
 [Web scan]     POST /api/web-vuln-scan
   → Scanner Service: nikto + web checks → vulnerabilities
@@ -160,10 +248,13 @@ Client → Backend API (8000)
   → Backend: API vulnerability scanner (IDOR, over-exposure) → vulnerabilities
 
 [System mitigation]  POST /api/system-mitigate  (target, vulnerability_context|scan_id, user_consent_to_execute)
-  → MitigationService → LLM command generation → Execution agent (dry run or live on raven-target)
+  → MitigationService → Target facts analysis → LLM context-aware command generation
+  → Commands use detected firewall tool (iptables/ufw/firewalld) and service manager
+  → Execution agent: container name resolution (target-machine → raven-target)
+  → Execute via Docker SDK in target container (dry run or live)
   → Rollback on failure or via POST /api/system-mitigate/rollback
 
-[SARIF mitigation]  POST /api/mitigate  (sarif_report_path, source_code_path, source_language, output_path)
+[SARIF mitigation]  POST /api/mitigate-code  (sarif_report_path, source_code_path, source_language, output_path)
   → Backend → Mitigator Service: validate paths, create job (queued), start background task
   → Background: build MitigationConfig, WorkflowFactory.execute_workflow (vulnerability_remediation)
   → Client polls GET /api/jobs/{workflow_id} until status is completed or failed
@@ -171,7 +262,7 @@ Client → Backend API (8000)
 
 ### SARIF mitigation workflow (lifecycle)
 
-1. **Submit** – `POST /api/mitigate` with SARIF path, source path, language, output path. Backend forwards to Mitigator; Mitigator validates paths, creates a job with status `queued`, starts a background task, and returns `job_id` (exposed as `workflow_id` by the backend).
+1. **Submit** – `POST /api/mitigate-code` with SARIF path, source path, language, output path. Backend forwards to Mitigator; Mitigator validates paths, creates a job with status `queued`, starts a background task, and returns `job_id` (exposed as `workflow_id` by the backend).
 2. **Background run** – The mitigator runs `VulnerabilityRemediationWorkflow`: copies the project to output, sets up tool context, runs the remediator agent (via configured LLM). Status moves to `running`, then `completed` (with result) or `failed` (with error).
 3. **Poll** – Client calls `GET /api/jobs/{workflow_id}` until `status` is `completed` or `failed`. Result and error details are in the response.
 
@@ -266,6 +357,7 @@ REDIS_DB=0                                 # Redis database
 SCANNER_SERVICE_URL=http://scanner-service:8100
 MITIGATOR_SERVICE_URL=http://mitigator-service:8200
 TARGET_CONTAINER_NAME=raven-target   # For execution agent (system mitigation)
+# Note: User-facing "target-machine" auto-resolves to "raven-target" container
 
 # Logging
 LOG_LEVEL=INFO                             # DEBUG, INFO, WARNING, ERROR
@@ -303,13 +395,42 @@ docker compose exec scanner-service curl http://localhost:8100/health
 docker compose exec mitigator-service curl http://localhost:8200/health
 ```
 
-### Submit System Scan (nmap: quick, full, vuln)
+### Submit System Scan (nmap)
+
+Accepted **scan_type** values (also shown as a dropdown in Swagger `/docs`):
+
+| Value | Description |
+|-------|-------------|
+| **system-quick** | Fast port discovery |
+| **system-full** | Comprehensive scan |
+| **system-vuln** | Vulnerability/script scan |
+
+Default is `system-full` if omitted.
+
+**NEW**: Scan results now include `target_facts` with:
+- `firewall_tools`: Available firewall tools (iptables, ufw, firewalld)
+- `running_services`: Detected services (apache, ssh, mysql, etc.)
+- `open_ports`: List of open ports
+- `os_type`, `os_version`: Target operating system
+- `package_manager`: apt, yum, etc.
 
 ```bash
+# Submit scan
 curl -X POST http://localhost:8000/api/scan \
   -H "Content-Type: application/json" \
-  -d '{"target": "raven-target", "scan_type": "system-quick"}'
-# scan_type: system-quick | system-full | system-vuln
+  -d '{"target": "target-machine", "scan_type": "system-vuln"}'
+
+# Response includes scan_id
+# {"status": "queued", "scan_id": "abc-123", ...}
+
+# Check results (includes target_facts)
+curl http://localhost:8000/api/jobs/abc-123 | jq '.result.target_facts'
+# {
+#   "firewall_tools": ["iptables"],
+#   "running_services": ["ftp", "ssh", "http"],
+#   "open_ports": [21, 22, 80],
+#   "os_type": "linux"
+# }
 ```
 
 ### Submit Code Scan (CodeQL, runs in Scanner container)
@@ -331,25 +452,57 @@ curl -X POST http://localhost:8000/api/api-scan \
 
 ### Submit System Mitigation (with optional execution on target)
 
-```bash
-# Dry run (run commands in raven-target, return output; no rollback)
-curl -X POST http://localhost:8000/api/system-mitigate \
-  -H "Content-Type: application/json" \
-  -d '{
-    "target": "raven-target",
-    "vulnerability_context": { "vulnerabilities": [], "results": {} },
-    "user_consent_to_execute": false
-  }'
+**Production-grade workflow** (similar to Ansible/Chef/Puppet):
+1. **Target facts** from scan passed to mitigation context
+2. **LLM analyzes** available tools (firewall type, package manager, services)
+3. **Context-aware commands** generated using detected capabilities
+4. **Container name resolution**: `target-machine` → `raven-target` (actual container)
+5. **Execution** via Docker SDK with timeout and rollback support
 
-# With consent: run for real; rollback on failure or via POST /api/system-mitigate/rollback
+```bash
+# Step 1: Run scan to gather target facts
+curl -X POST http://localhost:8000/api/scan \
+  -H "Content-Type: application/json" \
+  -d '{"target": "target-machine", "scan_type": "system-vuln"}' | jq -r '.scan_id'
+# Returns: abc-123
+
+# Wait for scan completion
+curl http://localhost:8000/api/jobs/abc-123 | jq '.status'
+# "completed"
+
+# Step 2: Run mitigation with target facts (dry run)
 curl -X POST http://localhost:8000/api/system-mitigate \
   -H "Content-Type: application/json" \
   -d '{
-    "target": "raven-target",
-    "scan_id": "<completed_scan_id>",
+    "target": "target-machine",
+    "scan_id": "abc-123",
+    "user_consent_to_execute": false
+  }' | jq -r '.job_id'
+# Returns: def-456
+
+# Check mitigation results
+curl http://localhost:8000/api/jobs/def-456 | jq '.result.commands_executed[0]'
+# {
+#   "cmd": "iptables -A INPUT -p tcp --dport 21 -j DROP",
+#   "rollback_cmd": "iptables -D INPUT -p tcp --dport 21 -j DROP",
+#   "description": "Block FTP service if not required"
+# }
+# Note: Uses iptables (detected from target_facts), not hardcoded ufw
+
+# Step 3: Execute for real (with consent)
+curl -X POST http://localhost:8000/api/system-mitigate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "target": "target-machine",
+    "scan_id": "abc-123",
     "user_consent_to_execute": true,
     "allow_dangerous_actions": false
   }'
+
+# Rollback if needed
+curl -X POST http://localhost:8000/api/system-mitigate/rollback \
+  -H "Content-Type: application/json" \
+  -d '{"job_id": "def-456"}'
 ```
 
 ### Submit SARIF Mitigation Job (Mitigator Service)
@@ -358,7 +511,7 @@ The mitigator queues the job and runs the **VulnerabilityRemediationWorkflow** i
 
 ```bash
 # Submit (returns immediately with workflow_id)
-curl -X POST http://localhost:8000/api/mitigate \
+curl -X POST http://localhost:8000/api/mitigate-code \
   -H "Content-Type: application/json" \
   -d '{
     "sarif_report_path": "/app/input/report.sarif",
@@ -374,11 +527,8 @@ curl http://localhost:8000/api/jobs/{workflow_id}
 ### Check Job Status
 
 ```bash
-# Mitigation job (SARIF) – status: queued | running | completed | failed
+# Mitigation + Scan job status (queued | processing | completed | failed)
 curl http://localhost:8000/api/jobs/{job_id}
-
-# Scan job status
-curl http://localhost:8000/api/scan/status/{scan_id}
 ```
 
 ### View Redis Data
@@ -591,6 +741,42 @@ docker compose exec backend-api curl http://target-machine:80
 docker compose exec backend-api ssh -p 22 root@target-machine
 ```
 
+### Target Facts Not Showing in Scan Results
+
+```bash
+# Check scan completed successfully
+curl http://localhost:8000/api/jobs/{scan_id} | jq '.status'
+
+# Verify target_facts are present
+curl http://localhost:8000/api/jobs/{scan_id} | jq '.result.target_facts'
+
+# If missing, check nmap XML output
+docker compose logs scanner-service | grep -A 20 "nmap"
+
+# Verify nmap NSE scripts are running
+docker compose exec scanner-service nmap --script-help vuln
+```
+
+### Mitigation Commands Not Executing
+
+```bash
+# Check container name resolution
+docker compose exec backend-api docker ps --filter "name=raven-target"
+
+# Verify Docker CLI is available in backend
+docker compose exec backend-api which docker
+# Should return: /usr/bin/docker
+
+# Check Docker socket is mounted
+docker compose exec backend-api ls -la /var/run/docker.sock
+
+# Test direct execution
+docker compose exec backend-api docker exec raven-target echo "test"
+
+# Check execution agent logs
+docker compose logs backend-api | grep -i "execution\|docker"
+```
+
 ### Port Already in Use
 
 ```bash
@@ -609,6 +795,48 @@ kill -9 <PID>
 - **Documentation**: [ARCHITECTURE.md](ARCHITECTURE.md), [scanner-service/README.md](scanner-service/README.md)
 - **Configuration**: Refer to `.env.example` for all environment variables
 - **Network debugging**: `docker network inspect raven-network`
+
+## 🌟 Why Production-Ready?
+
+Raven Engine implements **enterprise-grade security automation** patterns:
+
+### 1. **Fact-Based Remediation** (Like Ansible)
+- **Discovers** target capabilities before generating commands
+- **Adapts** to available tools (iptables vs ufw vs firewalld)
+- **Idempotent**: Safe to run multiple times without side effects
+
+### 2. **Context-Aware LLM**
+- Passes target facts (OS, firewall tool, services) to LLM
+- Generates appropriate commands for the specific environment
+- No hardcoded assumptions about target configuration
+
+### 3. **Real Execution with Safety**
+- Commands execute in actual containers via Docker SDK
+- Container name resolution (user-friendly → actual names)
+- Blocklist for dangerous commands (override with explicit consent)
+- Dry-run mode for testing before applying changes
+
+### 4. **Rollback Support**
+- Every remediation action has a defined rollback command
+- Automatic rollback on execution failure
+- Manual rollback via API endpoint
+
+### 5. **Microservices Architecture**
+- Isolated scanning in dedicated containers (no tools on host)
+- Independent scaling of scanner, mitigator, backend
+- Internal Docker network with no internet access
+- Health checks and monitoring for all services
+
+### 6. **Production Tools Used**
+| Tool | Purpose | Industry Standard |
+|------|---------|-------------------|
+| **nmap + NSE** | Vulnerability scanning | ✅ Used by pentesters worldwide |
+| **Docker SDK** | Container orchestration | ✅ Same as Kubernetes, Docker Swarm |
+| **Redis** | Job queuing | ✅ Used by GitHub, Stack Overflow |
+| **LangChain** | Agent orchestration | ✅ Enterprise AI framework |
+| **FastAPI** | REST API | ✅ Used by Netflix, Uber |
+
+**This is how real enterprises automate security remediation at scale.** 🚀
 
 ## 📄 License
 

@@ -9,9 +9,11 @@ from typing import Any
 
 import requests
 
+from settings import Settings
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
+config = Settings()
 
 
 def _normalize_url(base: str, path: str) -> str:
@@ -25,9 +27,11 @@ def _probe_idor(
     path_template: str,
     param_id: str,
     auth_headers: dict | None,
-    timeout: int = 10,
+    timeout: int | None = None,
 ) -> list[dict]:
     """Probe for IDOR by substituting different IDs in path or query."""
+    if timeout is None:
+        timeout = config.timeouts.api_scan_timeout
     vulns = []
     # Replace {id} or :id in path with different values
     test_ids = ["1", "2", "999", "0", "admin"]
@@ -63,9 +67,11 @@ def _check_response_size_and_fields(
     path: str,
     auth_headers: dict | None,
     sensitive_keys: tuple[str, ...] = ("password", "token", "secret", "email", "ssn"),
-    timeout: int = 10,
+    timeout: int | None = None,
 ) -> list[dict]:
     """Check if response is oversized or contains sensitive keys."""
+    if timeout is None:
+        timeout = config.timeouts.api_scan_timeout
     vulns = []
     url = _normalize_url(base_url, path)
     try:
@@ -112,9 +118,11 @@ def run_api_scan(
     target: str,
     openapi_spec_url: str | None = None,
     auth_headers: dict | None = None,
-    timeout: int = 10,
+    timeout: int | None = None,
 ) -> dict[str, Any]:
     """Run API vulnerability checks. target = base URL (e.g. http://api:8080)."""
+    if timeout is None:
+        timeout = config.timeouts.api_scan_timeout
     vulnerabilities = []
     paths_to_check = ["/", "/users", "/api/users", "/api/v1/users", "/health"]
 
@@ -151,5 +159,5 @@ class APIVulnerabilityScanner:
             target=target,
             openapi_spec_url=kwargs.get("openapi_spec_url"),
             auth_headers=kwargs.get("auth_headers"),
-            timeout=kwargs.get("timeout", 10),
+            timeout=kwargs.get("timeout"),
         )

@@ -7,14 +7,17 @@ Both Scanner and Mitigator inherit from BaseOperationService to ensure
 consistent behavior across the platform.
 """
 
+import asyncio
 import logging
 from typing import Any
 
+from settings import Settings
 from src.services.base_service import BaseOperationService
 from src.services.mitigator_gateway.mitigators.factory import MitigatorFactory
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
+config = Settings()
 
 
 class MitigationService(BaseOperationService):
@@ -81,6 +84,7 @@ class MitigationService(BaseOperationService):
         auto_fix: bool = False,
         user_consent_to_execute: bool = False,
         allow_dangerous_actions: bool = False,
+        timeout: int | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Execute a mitigation operation.
@@ -94,6 +98,8 @@ class MitigationService(BaseOperationService):
                 if False, dry run (run in container and return output with disclaimer).
             allow_dangerous_actions: If True, allow commands that would otherwise be
                 blocked (e.g. firewall disable, OS file delete). Requires explicit user consent.
+            timeout: Maximum time in seconds for mitigation to complete. If None, uses
+                configured default from settings.
             **kwargs: Additional mitigator-specific options.
 
         Returns:
@@ -102,9 +108,14 @@ class MitigationService(BaseOperationService):
 
         Raises:
             ValueError: If mitigation_type is not supported.
+            asyncio.TimeoutError: If mitigation exceeds timeout.
             Exception: If mitigation execution fails.
         """
         logger.info(f"Executing {mitigation_type} mitigation on {target}")
+        
+        # Use configured timeout if not specified
+        if timeout is None:
+            timeout = config.timeouts.mitigation_timeout
 
         # Validate mitigation type
         if not cls.is_valid_mitigation_type(mitigation_type):
@@ -119,17 +130,29 @@ class MitigationService(BaseOperationService):
             mitigator = MitigatorFactory.get_mitigator(mitigation_type)
             logger.debug(f"Using mitigator: {mitigator.__class__.__name__}")
 
-            result = await mitigator.mitigate(
-                target=target,
-                vulnerability_context=vulnerability_context,
-                auto_fix=auto_fix,
-                user_consent_to_execute=user_consent_to_execute,
-                allow_dangerous_actions=allow_dangerous_actions,
-                **kwargs,
+            # Execute with timeout
+            result = await asyncio.wait_for(
+                mitigator.mitigate(
+                    target=target,
+                    vulnerability_context=vulnerability_context,
+                    auto_fix=auto_fix,
+                    user_consent_to_execute=user_consent_to_execute,
+                    allow_dangerous_actions=allow_dangerous_actions,
+                    **kwargs,
+                ),
+                timeout=timeout,
             )
 
             logger.info(f"✅ {mitigation_type} mitigation completed successfully")
             return result
+        except asyncio.TimeoutError:
+            logger.error(f"❌ {mitigation_type} mitigation timed out after {timeout}s")
+            return {
+                "status": "error",
+                "error": f"Mitigation timed out after {timeout} seconds",
+                "target": target,
+                "mitigation_type": mitigation_type,
+            }
         except Exception as e:
             logger.error(f"❌ {mitigation_type} mitigation failed: {e}", exc_info=True)
             raise

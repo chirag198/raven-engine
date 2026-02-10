@@ -242,6 +242,55 @@ class JobManager:
             logger.error(f"JobManager: Failed to get job {job_id} status: {e}")
             return None
 
+    def list_jobs(self, job_type: str) -> list[dict[str, Any]]:
+        """List all jobs of a given type (e.g. 'scan' or 'mitigation').
+
+        Uses Redis SCAN to find job keys and filters by type. Returns a list of
+        job summaries with status, target, timestamps, and error if failed.
+
+        Args:
+            job_type: Type of job (scan, mitigation)
+
+        Returns:
+            List of job dicts with job_id, status, target, created_at, etc.
+        """
+        if not self.client:
+            return []
+
+        try:
+            pattern = f"{self.settings.tools.job_queue_prefix}:job:*"
+            jobs: list[dict[str, Any]] = []
+            for key in self.client.scan_iter(match=pattern):
+                if not isinstance(key, str):
+                    key = key.decode("utf-8") if isinstance(key, bytes) else str(key)
+                job_data = self.client.hgetall(key)
+                if not job_data:
+                    continue
+                if job_data.get("type") != job_type:
+                    continue
+                job_id = job_data.get("job_id") or key.split(":")[-1]
+                payload = job_data.get("payload") or "{}"
+                try:
+                    payload_obj = json.loads(payload) if isinstance(payload, str) else payload
+                except Exception:
+                    payload_obj = {}
+                scan_type = payload_obj.get("scan_type", "") if job_type == "scan" else ""
+                jobs.append({
+                    "job_id": job_id,
+                    "status": job_data.get("status", "unknown"),
+                    "target": job_data.get("target", ""),
+                    "created_at": job_data.get("created_at"),
+                    "started_at": job_data.get("started_at"),
+                    "completed_at": job_data.get("completed_at"),
+                    "error": job_data.get("error"),
+                    "scan_type": scan_type if job_type == "scan" else None,
+                })
+            jobs.sort(key=lambda j: (j.get("created_at") or ""), reverse=True)
+            return jobs
+        except Exception as e:
+            logger.error(f"JobManager: Failed to list jobs ({job_type}): {e}")
+            return []
+
     def get_queue_status(self, job_type: str) -> dict[str, Any]:
         """Get queue statistics.
 

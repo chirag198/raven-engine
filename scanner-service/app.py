@@ -145,7 +145,9 @@ def scan_nmap(request: NmapScanRequest) -> dict[str, Any]:
     
     logger.info(f"Starting nmap {request.scan_type} scan on {request.target}")
     
-    # Define nmap commands by type
+    # Define nmap commands by type.
+    # Use -sT (TCP connect) instead of -sS (SYN) so nmap works as non-root in container.
+    # Note: -O (OS detection) removed from full scan as it requires root privileges
     commands = {
         "quick": [
             "nmap",
@@ -157,9 +159,8 @@ def scan_nmap(request: NmapScanRequest) -> dict[str, Any]:
         "full": [
             "nmap",
             "-p-",
-            "-sS",
+            "-sT",
             "-sV",
-            "-O",
             "--script", "vuln",
             "--open",
             "-T4",
@@ -168,6 +169,7 @@ def scan_nmap(request: NmapScanRequest) -> dict[str, Any]:
         ],
         "vuln": [
             "nmap",
+            "-sT",
             "-sV",
             "-sC",
             "--script", "vuln",
@@ -214,8 +216,9 @@ def scan_nmap(request: NmapScanRequest) -> dict[str, Any]:
         logger.error(error_msg)
         raise HTTPException(status_code=503, detail=error_msg)
     except Exception as e:
-        logger.error(f"Unexpected error: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        error_msg = f"{type(e).__name__}: {str(e)}"
+        logger.error(f"Unexpected error: {error_msg}", exc_info=True)
+        raise HTTPException(status_code=500, detail=error_msg)
 
 
 # ============================================================================

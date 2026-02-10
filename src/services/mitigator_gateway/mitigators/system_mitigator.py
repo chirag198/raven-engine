@@ -122,6 +122,7 @@ class SystemMitigator(BaseMitigator):
                 "vulnerability_type": "system",
                 "vulnerabilities": vulnerability_context.get("vulnerabilities", []),
                 "nmap_results": vulnerability_context.get("results", {}),
+                "target_facts": vulnerability_context.get("target_facts", None),  # Include target capabilities
                 "auto_fix": auto_fix,
                 "variant": self.variant,
             }
@@ -173,6 +174,7 @@ class SystemMitigator(BaseMitigator):
                 actions_taken=actions_taken,
                 target=target,
                 nmap_results=context.get("nmap_results"),
+                target_facts=context.get("target_facts"),  # Pass target capabilities to command generator
             )
             if commands:
                 agent = get_execution_agent(container_name=target)

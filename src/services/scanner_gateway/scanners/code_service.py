@@ -9,10 +9,12 @@ import os
 
 import requests
 
+from settings import Settings
 from src.services.scanner_gateway.scanners.base import BaseScanner
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
+config = Settings()
 
 
 class CodeScannerService(BaseScanner):
@@ -35,7 +37,7 @@ class CodeScannerService(BaseScanner):
             response = requests.post(
                 f"{self.SCANNER_SERVICE_URL}/scan/codeql",
                 json={"source_path": target, "language": language},
-                timeout=900,
+                timeout=config.timeouts.code_scan_timeout,
             )
             response.raise_for_status()
             return response.json()
@@ -54,7 +56,7 @@ class CodeScannerService(BaseScanner):
                 "target": target,
                 "vulnerabilities": [],
                 "results": {},
-                "error": "CodeQL scan timed out",
+                "error": f"CodeQL scan timed out after {config.timeouts.code_scan_timeout} seconds",
             }
         except requests.exceptions.HTTPError as e:
             detail = e.response.json().get("detail", e.response.text) if e.response else str(e)

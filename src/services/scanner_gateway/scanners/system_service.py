@@ -4,10 +4,12 @@ from typing import Any
 
 import requests
 
+from settings import Settings
 from src.infra.pinger.nmap_result_transformer import transform_nmap_xml
 from src.services.scanner_gateway.scanners.base import BaseScanner
 
 logger = logging.getLogger(__name__)
+config = Settings()
 
 
 class SystemScannerService(BaseScanner):
@@ -53,7 +55,7 @@ class SystemScannerService(BaseScanner):
             response = requests.post(
                 f"{self.SCANNER_SERVICE_URL}/scan/nmap",
                 json={"target": target, "scan_type": nmap_type},
-                timeout=620,  # 10+ minutes for full scans
+                timeout=config.timeouts.system_scan_timeout,
             )
             
             response.raise_for_status()
@@ -77,10 +79,10 @@ class SystemScannerService(BaseScanner):
                 "scanType": scan_type,
             }
         except requests.exceptions.Timeout:
-            logger.error("Scanner service request timeout")
+            logger.error(f"Scanner service request timeout after {config.timeouts.system_scan_timeout}s")
             return {
                 "status": "error",
-                "error": "Scan timeout",
+                "error": f"Scan timeout after {config.timeouts.system_scan_timeout} seconds",
                 "target": target,
                 "scanType": scan_type,
             }

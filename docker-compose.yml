@@ -63,9 +63,10 @@ services:
       - raven-network
     
     restart: unless-stopped
+    user: "0:0"
     
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -74,7 +75,9 @@ services:
     volumes:
       # Mount for development (optional)
       - ./src:/app/src:ro
+      - ./settings.py:/app/settings.py:ro
       - ./.env:/app/.env:ro
+      - /var/run/docker.sock:/var/run/docker.sock
       # Volume for job results
       - ./output:/app/output
       # Code scan: same path as scanner so source_path (e.g. /app/input/code) is consistent
@@ -131,6 +134,8 @@ services:
     cap_drop:
       - NET_RAW
     volumes:
+      # Mount app.py for development
+      - ./scanner-service/app.py:/app/app.py:ro
       # Code scan: mount source code dir so /scan/codeql can use source_path (e.g. /app/input/code)
       - ./input:/app/input:ro
 
