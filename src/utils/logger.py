@@ -1,8 +1,9 @@
+from datetime import datetime, timedelta, timezone
+
 """Logging configuration for the RAVEN system."""
 
 import logging
 import sys
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 

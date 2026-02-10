@@ -17,7 +17,7 @@ sys.path.insert(0, str(project_root))
 
 from settings import Settings
 from src.common.model_client.factory import get_language_model_client
-from src.utils.logger import get_log    ger
+from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
