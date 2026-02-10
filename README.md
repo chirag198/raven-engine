@@ -41,6 +41,7 @@ Raven Engine provides an end-to-end vulnerability scanning pipeline:
 | **Mitigator Service** | LangChain agents for vulnerability remediation | 8200 | Internal (isolated) |
 | **Target Machine** | Vulnerable Ubuntu/Debian app for testing | 8080/3306/2121/2222 | Internal |
 | **Redis** | Job queue & async processing | 6379 | Internal |
+| **Nginx** | Reverse proxy, load balancer, SSL termination (optional) | 80/443 | Public |
 | **Ollama** | Local LLM inference (runs on host) | 11434 | Host machine |
 | **docker network** | Isolated bridge network (raven-network) | - | Internal only |
 

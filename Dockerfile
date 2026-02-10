@@ -31,8 +31,8 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
     pip install --no-cache-dir gunicorn requests redis
 
 
-# Final runtime stage
-FROM python:3.13-slim
+# Development stage - with hot reload
+FROM python:3.13-slim as development
 
 # Build-time arguments for configuration
 ARG UVICORN_HOST=0.0.0.0
@@ -41,6 +41,50 @@ ARG UVICORN_PORT=8000
 # Convert to environment variables for runtime
 ENV UVICORN_HOST=${UVICORN_HOST}
 ENV UVICORN_PORT=${UVICORN_PORT}
+ENV DEV_MODE=true
+
+# Install runtime dependencies + dev tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    redis-tools \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy Python packages from builder
+COPY --from=builder /usr/local/lib/python3.13/site-packages /usr/local/lib/python3.13/site-packages
+COPY --from=builder /usr/local/bin /usr/local/bin
+COPY --from=builder /app .
+
+# Create non-root user for security
+RUN useradd -m -u 1000 raven && \
+    chown -R raven:raven /app
+
+USER raven
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:${UVICORN_PORT}/health || exit 1
+
+EXPOSE ${UVICORN_PORT}
+
+# Development mode: Start with --reload for hot reload
+# Source code is mounted as volume from docker-compose.yml
+CMD ["sh", "-c", "python -m uvicorn src.backend_api.app:app --host ${UVICORN_HOST} --port ${UVICORN_PORT} --reload"]
+
+
+# Production stage - optimized and secure
+FROM python:3.13-slim as production
+
+# Build-time arguments for configuration
+ARG UVICORN_HOST=0.0.0.0
+ARG UVICORN_PORT=8000
+
+# Convert to environment variables for runtime
+ENV UVICORN_HOST=${UVICORN_HOST}
+ENV UVICORN_PORT=${UVICORN_PORT}
+ENV DEV_MODE=false
 
 # Install runtime dependencies only
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -69,7 +113,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
 # Expose FastAPI port (configurable via build arg)
 EXPOSE ${UVICORN_PORT}
 
-# Start unified backend API with Uvicorn
+# Production mode: Start without --reload for better performance
 # Features enabled at startup:
 # - Phase 1-4: Redis job queue for async mitigation
 # - Phase 5-6: Agent auto-registration (all 5 agents)
