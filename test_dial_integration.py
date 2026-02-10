@@ -15,11 +15,14 @@ from pathlib import Path
 project_root = Path(__file__).parent
 sys.path.insert(0, str(project_root))
 
+from openai import AzureOpenAI
 from settings import Settings
-from src.common.model_client.factory import get_language_model_client
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+# Global client instance
+_dial_client = None
 
 
 def test_dial_configuration():
@@ -53,6 +56,27 @@ def test_dial_configuration():
     return True
 
 
+def get_dial_client():
+    """Get or create DIAL client using AzureOpenAI (like the notebook)."""
+    global _dial_client
+    
+    if _dial_client is not None:
+        return _dial_client
+    
+    config = Settings()
+    
+    try:
+        _dial_client = AzureOpenAI(
+            api_key=config.llm.dial_api_key,
+            api_version=config.llm.dial_api_version,
+            azure_endpoint=config.llm.dial_endpoint
+        )
+        return _dial_client
+    except Exception as e:
+        logger.error(f"Failed to create DIAL client: {e}")
+        return None
+
+
 def test_dial_client():
     """Test if DIAL client can be initialized."""
     print("\n" + "=" * 60)
@@ -60,14 +84,14 @@ def test_dial_client():
     print("=" * 60)
 
     try:
-        client = get_language_model_client()
+        client = get_dial_client()
 
         if client is None:
-            print("\n❌ Failed to initialize LLM client!")
+            print("\n❌ Failed to initialize DIAL client!")
             print("   Check your configuration and ensure credentials are set.")
             return False
 
-        print(f"\n✅ Successfully initialized LLM client: {type(client).__name__}")
+        print(f"\n✅ Successfully initialized DIAL client: {type(client).__name__}")
         return True
 
     except Exception as e:
@@ -82,22 +106,25 @@ def test_dial_inference():
     print("=" * 60)
 
     try:
-        client = get_language_model_client()
+        client = get_dial_client()
+        config = Settings()
 
         if client is None:
             print("\n❌ Cannot test inference - client not initialized")
             return False
 
         print("\n📤 Sending test prompt to DIAL...")
+        print(f"   Using deployment: {config.llm.dial_deployment}")
         test_prompt = "What is 2 + 2? Answer with just the number."
 
-        response = client.invoke(test_prompt)
+        # Use the chat completions API like in the notebook
+        response = client.chat.completions.create(
+            model=config.llm.dial_deployment,
+            messages=[{"role": "user", "content": test_prompt}]
+        )
 
         # Extract content from response
-        if hasattr(response, 'content'):
-            content = response.content
-        else:
-            content = str(response)
+        content = response.choices[0].message.content
 
         print(f"📥 Response received: {content}")
         print("\n✅ DIAL inference test successful!")
