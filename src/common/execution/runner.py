@@ -51,6 +51,7 @@ def run_in_container(
                 exec_result = container.exec_run(
                     ["/bin/sh", "-c", command],
                     demux=True,
+                    user="root",
                 )
                 exit_code = exec_result.exit_code
                 stdout_bytes, stderr_bytes = exec_result.output or (b"", b"")
@@ -90,6 +91,8 @@ def run_in_container(
             [
                 "docker",
                 "exec",
+                "-u",
+                "root",
                 container_name,
                 "/bin/sh",
                 "-c",

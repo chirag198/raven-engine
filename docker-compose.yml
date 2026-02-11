@@ -171,6 +171,9 @@ services:
     restart: unless-stopped
     profiles:
       - demo
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
 
   # Mitigator Service - Isolated Container for Vulnerability Remediation
   # Contains: LangChain agents for AI-driven code fixes
