@@ -1,30 +1,62 @@
 """Request and response models for scanner APIs."""
 
+from enum import Enum
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class NmapScanType(str, Enum):
+    """Nmap (system) scan types shown in Swagger/OpenAPI."""
+
+    SYSTEM_QUICK = "system-quick"
+    SYSTEM_FULL = "system-full"
+    SYSTEM_VULN = "system-vuln"
+
+    def __str__(self) -> str:
+        return self.value
+
+
+# Keep Literal for type hints where needed
+NmapScanTypeLiteral = Literal["system-quick", "system-full", "system-vuln"]
+NMAP_SCAN_TYPE_DESCRIPTION = (
+    "Nmap scan variant: system-quick (fast port discovery), "
+    "system-full (comprehensive scan), system-vuln (vulnerability/script scan)."
+)
+
+
 class ScanRequest(BaseModel):
-    """Generic scan request."""
+    """Request for a system (nmap) scan."""
 
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
                 {
                     "target": "192.168.1.100",
-                    "scan_type": "quick",
-                    "scan_id": "SCAN-2024-001"
+                    "scan_type": "system-quick",
+                    "scan_id": "SCAN-2024-001",
                 },
                 {
                     "target": "target-machine",
-                    "scan_type": "full"
-                }
+                    "scan_type": "system-full",
+                },
+                {
+                    "target": "raven-target",
+                    "scan_type": "system-vuln",
+                },
             ]
         }
     )
 
-    target: str = Field(..., description="Target IP, hostname, or network range")
-    scan_type: str = Field(default="quick", description="Scan type: quick, full, or vuln")
-    scan_id: str | None = Field(default=None, description="Optional scan ID from external system")
+    target: str = Field(..., description="Target IP, hostname, or container name (e.g. raven-target)")
+    scan_type: NmapScanType = Field(
+        default=NmapScanType.SYSTEM_FULL,
+        description=NMAP_SCAN_TYPE_DESCRIPTION,
+    )
+    scan_id: str | None = Field(
+        default=None,
+        description="Unique scan ID. Optional in demo mode (DEV_MODE=true); required in production. Must not reuse an existing scan_id.",
+    )
 
 
 class WebScanRequest(BaseModel):
@@ -217,6 +249,90 @@ class MitigationResponse(BaseModel):
     checkpoint_path: str | None = Field(default=None, description="Path to saved checkpoints")
 
 
+class SystemMitigationRequest(BaseModel):
+    """Request for system (nmap) mitigation with optional execution on target."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "target": "raven-target",
+                    "vulnerability_context": {"vulnerabilities": [], "results": {}},
+                    "user_consent_to_execute": False,
+                },
+                {
+                    "target": "raven-target",
+                    "scan_id": "scan-uuid-from-completed-scan",
+                    "user_consent_to_execute": True,
+                    "allow_dangerous_actions": False,
+                },
+            ]
+        }
+    )
+
+    target: str = Field(..., description="Target container name or hostname (e.g. raven-target)")
+    vulnerability_context: dict | None = Field(default=None, description="Vulnerabilities and nmap results; if omitted, scan_id can be used to load")
+    scan_id: str | None = Field(default=None, description="Optional scan ID to load vulnerability_context from job result")
+    selected_issue_ids: list[str] | None = Field(default=None, description="Optional list of issue IDs to mitigate; if omitted, all are considered")
+    selected_vulnerabilities: list[dict] | None = Field(default=None, description="Optional list of selected vulnerability dicts")
+    user_consent_to_execute: bool = Field(default=False, description="If True, run remediation commands on target; if False, dry run (run and return output with disclaimer)")
+    allow_dangerous_actions: bool = Field(default=False, description="If True, allow commands that may disable firewall or modify OS files; requires explicit user confirmation")
+
+
+class SystemRollbackRequest(BaseModel):
+    """Request to run rollback for a previous system mitigation execution."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "target": "raven-target",
+                    "commands": [
+                        {"rollback_cmd": "ufw enable", "original_cmd": "ufw disable"},
+                    ],
+                    "allow_dangerous_actions": False,
+                },
+            ]
+        }
+    )
+
+    target: str = Field(..., description="Target container name (e.g. raven-target)")
+    commands: list[dict] = Field(..., description="List of command dicts with rollback_cmd (e.g. from previous mitigation response commands_executed)")
+    allow_dangerous_actions: bool = Field(default=False, description="Allow dangerous rollback commands if needed")
+
+
+class CodeScanRequest(BaseModel):
+    """Request for code (CodeQL) scan."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {"source_path": "/app/input/code", "language": "python"},
+                {"source_path": "/app/input/myapp", "language": "javascript"},
+            ]
+        }
+    )
+
+    source_path: str = Field(..., description="Path to source code root (directory)")
+    language: str = Field(default="python", description="Primary language for CodeQL (python, javascript, etc.)")
+
+
+class APIScanRequest(BaseModel):
+    """Request for API vulnerability scan."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {"target": "http://api:8080", "openapi_spec_url": None},
+                {"target": "https://api.example.com", "openapi_spec_url": "https://api.example.com/openapi.json"},
+            ]
+        }
+    )
+
+    target: str = Field(..., description="API base URL (e.g. http://api:8080)")
+    openapi_spec_url: str | None = Field(default=None, description="Optional OpenAPI spec URL to discover endpoints")
+
+
 class AIReadinessResponse(BaseModel):
     """AI system readiness check response."""
 
@@ -246,3 +362,87 @@ class AIReadinessResponse(BaseModel):
     model: str = Field(..., description="Model name")
     message: str = Field(..., description="Status message")
     error: str | None = Field(default=None, description="Error details if not ready")
+
+
+class ScanSummaryItem(BaseModel):
+    """Single scan job summary for list endpoint."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "job_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+                    "status": "completed",
+                    "target": "raven-target",
+                    "scan_type": "system-full",
+                    "created_at": "2024-01-15T10:00:00",
+                    "started_at": "2024-01-15T10:00:01",
+                    "completed_at": "2024-01-15T10:02:00",
+                    "error": None,
+                }
+            ]
+        }
+    )
+
+    job_id: str = Field(..., description="Scan ID (job_id)")
+    status: str = Field(..., description="queued | processing | completed | failed")
+    target: str = Field(..., description="Scan target")
+    scan_type: str | None = Field(default=None, description="Nmap scan type if applicable")
+    created_at: str | None = Field(default=None, description="Creation timestamp")
+    started_at: str | None = Field(default=None, description="Start timestamp")
+    completed_at: str | None = Field(default=None, description="Completion timestamp")
+    error: str | None = Field(default=None, description="Error message if failed")
+
+
+class ScanListResponse(BaseModel):
+    """Response for GET /api/scans."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [{"scans": [], "total": 0}]
+        }
+    )
+
+    scans: list[ScanSummaryItem] = Field(..., description="List of scans with status")
+    total: int = Field(..., description="Total number of scans")
+
+
+class MitigationSummaryItem(BaseModel):
+    """Single mitigation job summary for list endpoint."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "job_id": "m-uuid-1234",
+                    "status": "completed",
+                    "source_code_path": "/app/input/code",
+                    "sarif_report_path": "/app/input/report.sarif",
+                    "created_at": "2024-01-15T10:00:00",
+                    "progress": 100,
+                    "error": None,
+                }
+            ]
+        }
+    )
+
+    job_id: str = Field(..., description="Mitigation job ID (workflow_id)")
+    status: str = Field(..., description="queued | running | completed | failed")
+    source_code_path: str | None = Field(default=None, description="Source path")
+    sarif_report_path: str | None = Field(default=None, description="SARIF report path")
+    created_at: str | None = Field(default=None, description="Creation timestamp")
+    progress: int = Field(default=0, description="Progress 0-100")
+    error: str | None = Field(default=None, description="Error message if failed")
+
+
+class MitigationListResponse(BaseModel):
+    """Response for GET /api/mitigations."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [{"mitigations": [], "total": 0}]
+        }
+    )
+
+    mitigations: list[MitigationSummaryItem] = Field(..., description="List of mitigations with status")
+    total: int = Field(..., description="Total number of mitigations")

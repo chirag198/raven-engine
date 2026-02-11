@@ -1,7 +1,6 @@
 """Workflow factory for registering and managing mitigation workflows."""
 
 from src.mitigator.agents.enums import WorkflowName
-from src.mitigator.config.load_config import load_config
 from src.mitigator.config.models.mitigation_config import MitigationConfig
 from src.mitigator.workflows.base import WorkflowBase
 from src.mitigator.workflows.test_engineer import TestEngineerWorkflow
@@ -12,9 +11,6 @@ from src.mitigator.workflows.vulnerability_remediator import (
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
-
-# Load configuration at module level
-config = load_config()
 
 
 class WorkflowFactory:

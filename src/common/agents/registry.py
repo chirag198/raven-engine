@@ -22,7 +22,7 @@ Design Goal: Zero breaking changes through all phases with incremental enhanceme
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Type
+from typing import Any
 
 from src.utils.logger import get_logger
 
@@ -124,7 +124,7 @@ class RegisteredAgent:
     """Metadata for a registered agent."""
 
     name: str
-    cls: Type[BaseAgent]
+    cls: type[BaseAgent]
     agent_type: AgentType
     version: str
     instance: BaseAgent | None = None
@@ -165,7 +165,7 @@ class AgentRegistry:
     _agents_by_type: dict[AgentType, list[str]] = {}
 
     @classmethod
-    def register(cls, agent_class: Type[BaseAgent]) -> None:
+    def register(cls, agent_class: type[BaseAgent]) -> None:
         """Register an agent for discovery.
 
         Args:
@@ -212,7 +212,9 @@ class AgentRegistry:
         Returns:
             Agent instance, or None if not registered
         """
-        registered = cls._agents.get(agent_name.lower())
+        registered = cls._agents.get(agent_name)
+        if not registered:
+            registered = cls._agents.get(agent_name.lower())
         if registered:
             return registered.get_instance()
         return None
@@ -225,7 +227,7 @@ class AgentRegistry:
             agent_type: AgentType enum value
 
         Returns:
-            Dict mapping agent names to instances
+            dict mapping agent names to instances
         """
         agent_names = cls._agents_by_type.get(agent_type, [])
         return {
@@ -239,7 +241,7 @@ class AgentRegistry:
         """List all registered agents by type.
 
         Returns:
-            Dict mapping AgentType to list of agent names
+            dict mapping AgentType to list of agent names
         """
         return {
             agent_type: list(agent_names)
@@ -363,11 +365,11 @@ class WorkflowComposer:
             )
         """
         import asyncio
-        
+
         results = {}
         tasks = []
-        
-        async def execute_agent_with_error_handling(agent: BaseAgent) -> tuple[str, Dict[str, Any]]:
+
+        async def execute_agent_with_error_handling(agent: BaseAgent) -> tuple[str, dict[str, Any]]:
             """Execute single agent and return results with error handling."""
             logger.debug(f"Executing agent (parallel): {agent.agent_name}")
             try:
@@ -383,12 +385,12 @@ class WorkflowComposer:
                     "status": "failed",
                     "error": str(e),
                 }
-        
+
         # Start all agents concurrently
         for agent in agents:
             task = execute_agent_with_error_handling(agent)
             tasks.append(task)
-        
+
         # Wait for all tasks (or first failure if fail_fast)
         if fail_fast:
             for coro in asyncio.as_completed(tasks):
@@ -405,7 +407,7 @@ class WorkflowComposer:
             for coro in asyncio.as_completed(tasks):
                 agent_name, result = await coro
                 results[agent_name] = result
-        
+
         return results
 
     @staticmethod
@@ -424,7 +426,7 @@ class WorkflowComposer:
         Args:
             agents: List of agent instances
             context: Shared execution context
-            conditions: Dict of conditions: {"skip_if_fail": bool, "required_status": str}
+            conditions: dict of conditions: {"skip_if_fail": bool, "required_status": str}
 
         Returns:
             Combined results from all agents
@@ -438,32 +440,32 @@ class WorkflowComposer:
         """
         if conditions is None:
             conditions = {}
-        
+
         results = {}
         current_context = dict(context)
         skip_remaining = False
-        
+
         for agent in agents:
             if skip_remaining:
                 logger.debug(f"Skipping agent {agent.agent_name} due to condition")
                 results[agent.agent_name] = {"status": "skipped", "reason": "condition"}
                 continue
-            
+
             logger.debug(f"Executing agent (conditional): {agent.agent_name}")
             try:
                 agent_result = await agent.execute(current_context)
                 results[agent.agent_name] = agent_result
-                
+
                 # Merge result into context
                 current_context["prior_results"] = results
                 current_context[f"{agent.agent_name}_output"] = agent_result
-                
+
                 # Check conditions
                 if conditions.get("skip_if_fail"):
                     if agent_result.get("status") == "failed":
                         skip_remaining = True
-                        logger.debug(f"Condition triggered: skipping remaining agents")
-                
+                        logger.debug("Condition triggered: skipping remaining agents")
+
                 logger.debug(f"Agent {agent.agent_name} completed successfully (conditional)")
             except Exception as e:
                 logger.error(
@@ -476,7 +478,7 @@ class WorkflowComposer:
                 }
                 if conditions.get("skip_if_fail"):
                     skip_remaining = True
-        
+
         return results
 
     @staticmethod
@@ -490,7 +492,7 @@ class WorkflowComposer:
         agents for remediation and verification.
 
         Args:
-            vulnerability_type: Type of vulnerability (e.g., "sql_injection", "xss")
+            vulnerability_type: type of vulnerability (e.g., "sql_injection", "xss")
             severity: Optional severity level (e.g., "critical", "high")
 
         Returns:
@@ -504,22 +506,22 @@ class WorkflowComposer:
         """
         # Base agents always included
         selected = ["PreProcessor"]
-        
+
         # Add remediation agents
         selected.append("VulnerabilityRemediator")
-        
+
         # Add verification agents
         selected.append("TestGenerator")
-        
+
         # For critical vulnerabilities, add extra verification
         if severity == "critical":
             selected.append("TestExecutor")
             selected.append("TestOptimizer")
-        
+
         # For specific vulnerability types, could add specialized agents
         if vulnerability_type in ["sql_injection", "command_injection"]:
             logger.debug(f"Selected specialized agents for {vulnerability_type}")
-        
+
         logger.debug(f"Selected {len(selected)} agents for {vulnerability_type}")
         return selected
 
@@ -547,12 +549,12 @@ class WorkflowComposer:
         """
         vulnerability_type = context.get("vulnerability_type", "unknown")
         severity = context.get("severity", "medium")
-        
+
         # Select appropriate agents
         agent_names = WorkflowComposer.select_agents_for_vulnerability(
             vulnerability_type, severity
         )
-        
+
         # Get agent instances from registry
         agents = []
         for name in agent_names:
@@ -561,11 +563,11 @@ class WorkflowComposer:
                 agents.append(agent)
             else:
                 logger.warning(f"Selected agent not found in registry: {name}")
-        
+
         if not agents:
             logger.error("No agents available for adaptive composition")
             return {"status": "failed", "error": "No agents available"}
-        
+
         # Choose composition strategy based on context
         if severity == "critical" and vulnerability_type in ["sql_injection", "rce"]:
             # For critical issues, use conditional composition with verification gates
