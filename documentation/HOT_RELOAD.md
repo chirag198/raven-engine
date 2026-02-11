@@ -24,30 +24,21 @@ Developer edits code → Filesystem detects change → Uvicorn reloads app → N
 
 ## Quick Start
 
-### Step 1: Enable DEV_MODE
-
-Edit your `.env` file:
+### Step 1: Start Containers with Development Mode
 
 ```bash
-# Change from false to true
-DEV_MODE=true
+# Start with hot reload enabled using dev override
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile demo up --build
 ```
 
-### Step 2: Start Containers
-
-```bash
-# Start with hot reload enabled
-docker compose --profile demo up --build
-```
-
-### Step 3: Edit Code
+### Step 2: Edit Code
 
 ```bash
 # Edit any Python file in src/
 code src/backend_api/routes.py
 ```
 
-### Step 4: See Changes Instantly
+### Step 3: See Changes Instantly
 
 ```
 # Container logs will show:
@@ -90,22 +81,36 @@ FROM python:3.13-slim as production
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-### 2. docker-compose.yml Configuration
+### 2. docker-compose.yml + docker-compose.dev.yml
 
+**Production (docker-compose.yml):**
 ```yaml
 backend-api:
   build:
-    target: ${DEV_MODE:-production}  # Uses 'development' or 'production'
-  environment:
-    - DEV_MODE=${DEV_MODE:-false}
+    target: production  # Optimized build
   volumes:
-    # Conditional mount: only if DEV_MODE is set
-    - ${DEV_MODE:+./src:/app/src}
+    - ./output:/app/output  # Only essential mounts
 ```
 
-**Syntax explained:**
-- `${DEV_MODE:-production}`: Use `development` if DEV_MODE is set, otherwise `production`
-- `${DEV_MODE:+./src:/app/src}`: Only mount volume if DEV_MODE is set (not empty)
+**Development (docker-compose.dev.yml - override file):**
+```yaml
+backend-api:
+  build:
+    target: development  # Hot reload enabled
+  environment:
+    - DEV_MODE=true
+  volumes:
+    - ./src:/app/src  # Mount source for live editing
+```
+
+**Usage:**
+```bash
+# Production mode (default)
+docker compose --profile demo up
+
+# Development mode with hot reload
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile demo up --build
+```
 
 ### 3. Hot Reload Mechanism
 
@@ -413,13 +418,13 @@ Total per iteration: 15-20 seconds
 ## Commands Reference
 
 ```bash
-# Enable dev mode
-echo "DEV_MODE=true" > .env
-
-# Start with hot reload
+# Start in production mode (default)
 docker compose --profile demo up
 
-# Build and start (first time)
+# Start with hot reload (development)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile demo up --build
+
+# Build and start fresh
 docker compose --profile demo up --build
 
 # Watch logs
@@ -434,8 +439,7 @@ docker compose restart backend-api
 # Stop all
 docker compose down
 
-# Disable dev mode and rebuild
-echo "DEV_MODE=false" > .env
+# Force rebuild
 docker compose --profile demo up --build --force-recreate
 ```
 
@@ -443,18 +447,18 @@ docker compose --profile demo up --build --force-recreate
 
 ## FAQ
 
-**Q: Do I need to restart containers when changing DEV_MODE?**
-A: Yes, you need to rebuild because it changes the Dockerfile target:
+**Q: How do I enable hot reload?**
+A: Use the development compose file:
 ```bash
-docker compose --profile demo up --build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile demo up --build
 ```
 
 **Q: Can I use hot reload for production deployments?**
-A: **NO.** Hot reload is ONLY for development. Use `DEV_MODE=false` in production.
+A: **NO.** Hot reload is ONLY for development. Use the default `docker compose --profile demo up` in production.
 
 **Q: Why are my changes not showing up?**
 A: Check these:
-1. DEV_MODE is set in .env
+1. You're using the dev compose file (`-f docker-compose.dev.yml`)
 2. File is in mounted volume (./src/)
 3. Container logs show "Detected file change"
 4. No syntax errors in code
@@ -465,7 +469,7 @@ A: Yes, but file watching may be slower due to Docker Desktop file sharing. Cons
 **Q: Can I hot reload Dockerfile changes?**
 A: No. Dockerfile changes require rebuild:
 ```bash
-docker compose --profile demo up --build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile demo up --build
 ```
 
 **Q: Does hot reload work with breakpoint debugging?**

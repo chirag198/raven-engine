@@ -30,7 +30,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      target: ${DEV_MODE:-production}  # Uses 'development' or 'production' stage
+      target: production  # Use 'development' for hot reload
     container_name: raven-backend-api
     ports:
       - "8000:8000"
@@ -77,12 +77,10 @@ services:
       start_period: 10s
     
     volumes:
-      # Conditional volume mounts based on DEV_MODE
-      # In dev mode: mount source as read-write for hot reload
-      # In production: mount as read-only (or don't mount at all)
-      - ${DEV_MODE:+./src:/app/src}              # Only mount if DEV_MODE is set
-      - ${DEV_MODE:-./.env:/app/.env:ro}         # Mount .env in both modes
-      - ./output:/app/output                      # Always mount output directory
+      # Output directory - always mounted
+      - ./output:/app/output
+      # Input directory for mitigation workflows
+      - ./input:/app/input:ro
 
   # Frontend API Gateway with Nginx (optional)
   # Provides reverse proxy and SSL termination
@@ -113,7 +111,6 @@ services:
     build:
       context: .
       dockerfile: scanner-service/Dockerfile
-      target: ${DEV_MODE:-production}
     container_name: raven-scanner-service
     environment:
       - DEV_MODE=${DEV_MODE:-false}
@@ -138,9 +135,6 @@ services:
     # dns: 127.0.0.1  # Comment out to enforce strict network isolation
     cap_drop:
       - NET_RAW
-    volumes:
-      # Conditional mount for hot reload in dev mode
-      - ${DEV_MODE:+./scanner-service:/app}
 
   # Vulnerable Target Machine (Demo & Testing)
   # Intentionally vulnerable Ubuntu machine for security testing
@@ -185,7 +179,6 @@ services:
     build:
       context: .
       dockerfile: mitigator-service/Dockerfile
-      target: ${DEV_MODE:-production}
     container_name: raven-mitigator-service
     environment:
       # Development Mode
@@ -220,12 +213,9 @@ services:
       retries: 3
       start_period: 15s
     volumes:
-      # Conditional mounts for dev mode
-      - ${DEV_MODE:+./mitigator-service:/app}
-      - ${DEV_MODE:+./src:/app/src}
+      # Input/output directories for mitigation workflows
       - ./input:/app/input:ro
       - ./output:/app/output
-      - ./.env:/app/.env:ro
 
 # Networks
 networks:

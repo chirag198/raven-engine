@@ -13,10 +13,15 @@ from fastapi import APIRouter, HTTPException
 
 from src.backend_api.models import (
     AIReadinessResponse,
+    CodeScanRequest,
+    CodeScanResponse,
     MitigationRequest,
     MitigationResponse,
     ScanRequest,
     ScanResponse,
+    SonarQubeCredentialsRequest,
+    SonarQubeCredentialsResponse,
+    SonarQubeProjectsResponse,
     VulnerabilityResponse,
     WebScanRequest,
 )
@@ -42,7 +47,7 @@ async def root() -> dict[str, Any]:
         "status": "operational",
         "service": "RAVEN Security Scanner API",
         "version": "2.0.0",
-        "tools": ["nmap", "nikto", "sqlmap", "dirb"],
+        "tools": ["nmap", "nikto", "sqlmap", "dirb", "sonarqube"],
         "redis": {
             "connected": job_queue_health.get("redis_connected", False),
             "healthy": job_queue_health.get("healthy", False),
@@ -268,6 +273,152 @@ def web_vulnerability_scan(request: WebScanRequest) -> dict[str, Any]:
     except Exception as e:
         logger.error(f"Web scan failed: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.post("/api/code-scan", response_model=CodeScanResponse, tags=["scanning"])
+def code_scan(request: CodeScanRequest) -> dict[str, Any]:
+    """Execute static code analysis scan via SonarQube/SonarCloud.
+
+    Fetches existing analysis results from SonarQube/SonarCloud for the
+    specified project. The project must already be analyzed in SonarCloud.
+
+    Args:
+        request: Code scan request with target GitHub URL and optional credentials.
+
+    Returns:
+        Code scan results with vulnerabilities, bugs, and code smells.
+
+    Raises:
+        HTTPException: If scan execution fails or credentials are invalid.
+    """
+    logger.info(f"Code scan requested: {request.target}")
+
+    try:
+        # Build kwargs for the scanner
+        scan_kwargs = {
+            "project_key": request.project_key,
+            "token": request.token,
+            "organization": request.organization,
+            "endpoint": request.endpoint,
+            "include_hotspots": request.include_hotspots,
+        }
+
+        # Remove None values to use defaults from config
+        scan_kwargs = {k: v for k, v in scan_kwargs.items() if v is not None}
+
+        result = ScanService.execute_code_scan(
+            target=request.target,
+            **scan_kwargs
+        )
+
+        # Format response
+        return {
+            "status": result.get("status", "success"),
+            "target": result.get("target", request.target),
+            "project_key": result.get("project_key"),
+            "summary": result.get("summary"),
+            "vulnerabilities": result.get("vulnerabilities", []),
+            "bugs": result.get("bugs", []),
+            "code_smells": result.get("code_smells", []),
+            "security_hotspots": result.get("security_hotspots", []),
+            "error": result.get("error"),
+        }
+    except Exception as e:
+        logger.error(f"Code scan failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.post(
+    "/api/scan/sonarqube/validate",
+    response_model=SonarQubeCredentialsResponse,
+    tags=["scanning"]
+)
+def validate_sonarqube_credentials(
+    request: SonarQubeCredentialsRequest
+) -> dict[str, Any]:
+    """Validate SonarQube/SonarCloud credentials.
+
+    Tests the provided token and organization against the SonarQube/SonarCloud
+    API to verify they are valid.
+
+    Args:
+        request: Credentials to validate.
+
+    Returns:
+        Validation result with user info if valid.
+    """
+    logger.info("SonarQube credential validation requested")
+
+    try:
+        from src.services.scanner_gateway.scanners.code_service import CodeScannerService
+
+        scanner = CodeScannerService()
+        result = scanner.validate_credentials(
+            token=request.token,
+            organization=request.organization,
+            endpoint=request.endpoint,
+        )
+
+        return {
+            "valid": result.get("valid", False),
+            "user": result.get("user"),
+            "name": result.get("name"),
+            "email": result.get("email"),
+            "error": result.get("error"),
+        }
+    except Exception as e:
+        logger.error(f"Credential validation failed: {e}")
+        return {
+            "valid": False,
+            "error": str(e),
+        }
+
+
+@router.post(
+    "/api/scan/sonarqube/projects",
+    response_model=SonarQubeProjectsResponse,
+    tags=["scanning"]
+)
+def list_sonarqube_projects(
+    request: SonarQubeCredentialsRequest
+) -> dict[str, Any]:
+    """List available projects in SonarQube/SonarCloud.
+
+    Returns all projects accessible to the provided credentials
+    within the specified organization.
+
+    Args:
+        request: Credentials to use for listing projects.
+
+    Returns:
+        List of available projects.
+    """
+    logger.info("SonarQube project listing requested")
+
+    try:
+        from src.services.scanner_gateway.scanners.code_service import CodeScannerService
+
+        scanner = CodeScannerService()
+        result = scanner.list_projects(
+            token=request.token,
+            organization=request.organization,
+            endpoint=request.endpoint,
+        )
+
+        return {
+            "status": result.get("status", "success"),
+            "count": result.get("count", 0),
+            "projects": result.get("projects", []),
+            "error": result.get("error"),
+        }
+    except Exception as e:
+        logger.error(f"Project listing failed: {e}")
+        return {
+            "status": "error",
+            "count": 0,
+            "projects": [],
+            "error": str(e),
+        }
 
 
 @router.post("/api/mitigate", response_model=MitigationResponse, tags=["mitigation"])

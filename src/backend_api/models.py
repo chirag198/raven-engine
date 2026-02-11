@@ -246,3 +246,127 @@ class AIReadinessResponse(BaseModel):
     model: str = Field(..., description="Model name")
     message: str = Field(..., description="Status message")
     error: str | None = Field(default=None, description="Error details if not ready")
+
+
+class CodeScanRequest(BaseModel):
+    """Static code analysis scan request for SonarQube/SonarCloud."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "target": "https://github.com/owner/repository",
+                    "project_key": "owner_repository",
+                    "token": "squ_xxxxx",
+                    "organization": "my-org",
+                    "endpoint": "https://sonarcloud.io"
+                },
+                {
+                    "target": "https://github.com/owner/repository"
+                }
+            ]
+        }
+    )
+
+    target: str = Field(..., description="GitHub repository URL or project identifier")
+    project_key: str | None = Field(
+        default=None,
+        description="SonarQube project key (auto-derived from GitHub URL if not provided)"
+    )
+    token: str | None = Field(
+        default=None,
+        description="SonarQube/SonarCloud authentication token (uses config default if not provided)"
+    )
+    organization: str | None = Field(
+        default=None,
+        description="SonarCloud organization key (uses config default if not provided)"
+    )
+    endpoint: str | None = Field(
+        default=None,
+        description="SonarQube/SonarCloud endpoint URL (uses config default if not provided)"
+    )
+    include_hotspots: bool = Field(
+        default=True,
+        description="Include security hotspots in results"
+    )
+
+
+class SonarQubeCredentialsRequest(BaseModel):
+    """SonarQube/SonarCloud credentials validation request."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "token": "squ_xxxxx",
+                    "organization": "my-org",
+                    "endpoint": "https://sonarcloud.io"
+                }
+            ]
+        }
+    )
+
+    token: str = Field(..., description="SonarQube/SonarCloud authentication token")
+    organization: str | None = Field(
+        default=None,
+        description="SonarCloud organization key (required for SonarCloud)"
+    )
+    endpoint: str | None = Field(
+        default=None,
+        description="SonarQube/SonarCloud endpoint URL (defaults to sonarcloud.io)"
+    )
+
+
+class SonarQubeCredentialsResponse(BaseModel):
+    """SonarQube/SonarCloud credentials validation response."""
+
+    valid: bool = Field(..., description="Whether credentials are valid")
+    user: str | None = Field(default=None, description="Username if valid")
+    name: str | None = Field(default=None, description="Full name if valid")
+    email: str | None = Field(default=None, description="Email if valid")
+    error: str | None = Field(default=None, description="Error message if invalid")
+
+
+class SonarQubeProjectsResponse(BaseModel):
+    """SonarQube/SonarCloud projects list response."""
+
+    status: str = Field(..., description="Request status: success or error")
+    count: int = Field(default=0, description="Number of projects found")
+    projects: list[dict] = Field(default=[], description="List of projects")
+    error: str | None = Field(default=None, description="Error message if failed")
+
+
+class CodeScanResponse(BaseModel):
+    """Static code analysis scan response."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "status": "success",
+                    "target": "https://github.com/owner/repository",
+                    "project_key": "owner_repository",
+                    "summary": {
+                        "total_issues": 42,
+                        "vulnerabilities": 5,
+                        "bugs": 12,
+                        "code_smells": 25,
+                        "security_hotspots": 3
+                    },
+                    "vulnerabilities": [],
+                    "bugs": [],
+                    "code_smells": []
+                }
+            ]
+        }
+    )
+
+    status: str = Field(..., description="Scan status: success or error")
+    target: str = Field(..., description="Target that was scanned")
+    project_key: str | None = Field(default=None, description="SonarQube project key")
+    summary: dict | None = Field(default=None, description="Summary of issues by type and severity")
+    vulnerabilities: list[dict] = Field(default=[], description="List of security vulnerabilities")
+    bugs: list[dict] = Field(default=[], description="List of bugs")
+    code_smells: list[dict] = Field(default=[], description="List of code smells (limited)")
+    security_hotspots: list[dict] = Field(default=[], description="List of security hotspots")
+    error: str | None = Field(default=None, description="Error message if scan failed")

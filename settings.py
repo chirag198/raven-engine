@@ -224,21 +224,31 @@ class ToolRegistry(BaseSettings):
         description="Path to nikto script"
     )
 
-    # Code scanning tools
+    # Code scanning tools - SonarQube/SonarCloud
     sonarqube_enabled: bool = Field(
         default=False,
         validation_alias="SONARQUBE_ENABLED",
         description="Enable SonarQube for code analysis"
     )
     sonarqube_endpoint: str = Field(
-        default="http://localhost:9000",
+        default="https://sonarcloud.io",
         validation_alias="SONARQUBE_ENDPOINT",
-        description="SonarQube server endpoint"
+        description="SonarQube/SonarCloud server endpoint"
     )
     sonarqube_token: str = Field(
         default="",
         validation_alias="SONARQUBE_TOKEN",
         description="SonarQube authentication token"
+    )
+    sonarqube_organization: str = Field(
+        default="",
+        validation_alias="SONARQUBE_ORGANIZATION",
+        description="SonarCloud organization key (required for SonarCloud)"
+    )
+    sonarqube_project_key: str = Field(
+        default="",
+        validation_alias="SONARQUBE_PROJECT_KEY",
+        description="Default SonarQube project key"
     )
 
     # Job queuing
