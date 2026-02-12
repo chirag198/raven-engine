@@ -73,6 +73,17 @@ class ScanResponse(BaseModel):
     error: str | None = None
 
 
+class CodeQLScanRequest(BaseModel):
+    """Request model for CodeQL code scans"""
+    source_path: str
+    language: str = "python"
+
+    class Config:
+        json_schema_extra = {
+            "example": {"source_path": "/app/input/code", "language": "python"}
+        }
+
+
 class HealthResponse(BaseModel):
     """Health check response"""
     status: str
@@ -104,6 +115,7 @@ def health_check() -> dict[str, Any]:
         "nmap": tool_available("nmap"),
         "nikto": tool_available("nikto"),
         "netcat": tool_available("nc"),
+        "codeql": tool_available("codeql"),
     }
     
     return {
@@ -133,7 +145,9 @@ def scan_nmap(request: NmapScanRequest) -> dict[str, Any]:
     
     logger.info(f"Starting nmap {request.scan_type} scan on {request.target}")
     
-    # Define nmap commands by type
+    # Define nmap commands by type.
+    # Use -sT (TCP connect) instead of -sS (SYN) so nmap works as non-root in container.
+    # Note: -O (OS detection) removed from full scan as it requires root privileges
     commands = {
         "quick": [
             "nmap",
@@ -145,9 +159,8 @@ def scan_nmap(request: NmapScanRequest) -> dict[str, Any]:
         "full": [
             "nmap",
             "-p-",
-            "-sS",
+            "-sT",
             "-sV",
-            "-O",
             "--script", "vuln",
             "--open",
             "-T4",
@@ -156,6 +169,7 @@ def scan_nmap(request: NmapScanRequest) -> dict[str, Any]:
         ],
         "vuln": [
             "nmap",
+            "-sT",
             "-sV",
             "-sC",
             "--script", "vuln",
@@ -202,8 +216,9 @@ def scan_nmap(request: NmapScanRequest) -> dict[str, Any]:
         logger.error(error_msg)
         raise HTTPException(status_code=503, detail=error_msg)
     except Exception as e:
-        logger.error(f"Unexpected error: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        error_msg = f"{type(e).__name__}: {str(e)}"
+        logger.error(f"Unexpected error: {error_msg}", exc_info=True)
+        raise HTTPException(status_code=500, detail=error_msg)
 
 
 # ============================================================================
@@ -264,6 +279,92 @@ def scan_nikto(request: NiktoScanRequest) -> dict[str, Any]:
 
 
 # ============================================================================
+# CodeQL Code Scan Endpoint
+# ============================================================================
+def _parse_sarif_to_vulnerabilities(sarif_path: str) -> list[dict]:
+    """Parse SARIF file and return list of vulnerability dicts."""
+    try:
+        with open(sarif_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return []
+    vulns = []
+    for run in data.get("runs", []):
+        results = run.get("results", [])
+        rules = {r.get("id"): r for r in run.get("tool", {}).get("driver", {}).get("rules", [])}
+        for r in results:
+            loc = r.get("locations", [{}])[0].get("physicalLocation", {})
+            art = loc.get("artifactLocation", {})
+            region = loc.get("region", {})
+            rule_id = r.get("ruleId", "")
+            rule_meta = rules.get(rule_id, {})
+            vulns.append({
+                "rule_id": rule_id,
+                "message": r.get("message", {}).get("text", str(r.get("message", ""))),
+                "file": art.get("uri", ""),
+                "line": region.get("startLine"),
+                "severity": rule_meta.get("properties", {}).get("security-severity", "unknown"),
+                "name": rule_meta.get("name", rule_id),
+            })
+    return vulns
+
+
+@app.post("/scan/codeql")
+def scan_codeql(request: CodeQLScanRequest) -> dict[str, Any]:
+    """Run CodeQL database create + analyze on source_path. Returns vulnerabilities and SARIF path."""
+    import os
+    source_path = request.source_path
+    language = request.language
+    if not os.path.isdir(source_path):
+        raise HTTPException(status_code=400, detail=f"Source path is not a directory: {source_path}")
+
+    db_path = os.path.join("/tmp/scans", "codeql_db_" + os.path.basename(source_path.rstrip("/")) or "src")
+    out_dir = os.path.join("/tmp/scans", "codeql_out")
+    os.makedirs(out_dir, exist_ok=True)
+    sarif_path = os.path.join(out_dir, "results.sarif")
+
+    # codeql database create
+    try:
+        subprocess.run(
+            ["codeql", "database", "create", db_path, "--source-root", source_path, f"--language={language}", "--overwrite"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+    except subprocess.CalledProcessError as e:
+        logger.error("CodeQL database create failed: %s", e.stderr or e.stdout)
+        raise HTTPException(status_code=400, detail=f"CodeQL database create failed: {e.stderr or e.stdout}")
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail="CodeQL CLI not installed in scanner container")
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=408, detail="CodeQL database create timed out")
+
+    # codeql database analyze
+    try:
+        subprocess.run(
+            ["codeql", "database", "analyze", db_path, "--format=sarif-latest", f"--output={sarif_path}"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+    except subprocess.CalledProcessError as e:
+        logger.error("CodeQL analyze failed: %s", e.stderr or e.stdout)
+        raise HTTPException(status_code=400, detail=f"CodeQL analyze failed: {e.stderr or e.stdout}")
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=408, detail="CodeQL analyze timed out")
+
+    vulnerabilities = _parse_sarif_to_vulnerabilities(sarif_path)
+    return {
+        "status": "success",
+        "target": source_path,
+        "vulnerabilities": vulnerabilities,
+        "results": {"sarif_path": sarif_path, "count": len(vulnerabilities)},
+    }
+
+
+# ============================================================================
 # Port Connectivity Check Endpoint
 # ============================================================================
 @app.post("/check/port")
@@ -315,11 +416,12 @@ def info() -> dict[str, Any]:
         "name": "RAVEN Scanner Service",
         "version": "2.0.0",
         "description": "Isolated security scanning service",
-        "tools": ["nmap", "nikto", "netcat"],
+        "tools": ["nmap", "nikto", "netcat", "codeql"],
         "endpoints": {
             "health": "/health",
             "nmap_scan": "/scan/nmap",
             "nikto_scan": "/scan/nikto",
+            "codeql_scan": "/scan/codeql",
             "port_check": "/check/port",
             "info": "/info"
         }

@@ -61,7 +61,9 @@ class BaseMitigator(ABC):
             target: Target to mitigate (system name, URL, etc.)
             vulnerability_context: Vulnerabilities from scan results
             auto_fix: Whether to auto-apply fixes if possible
-            **kwargs: Additional mitigator-specific options
+            **kwargs: Additional options including:
+                user_consent_to_execute (bool): if True, run commands on target; else dry run.
+                allow_dangerous_actions (bool): if True, allow blocked commands (e.g. firewall).
 
         Returns:
             Dictionary with structure:
