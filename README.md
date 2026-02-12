@@ -91,6 +91,7 @@ Raven Engine uses an **enterprise-style remediation approach** similar to Ansibl
 | **Mitigator Service** | Runs SARIF-based remediation: queues jobs, runs VulnerabilityRemediationWorkflow (LangGraph + LLM) in background; requires LLM (e.g. Ollama) for real fixes | 8200 | Internal (isolated) |
 | **Target Machine (raven-target)** | Throwaway test container (Apache, MySQL, SSH, FTP); used for scans and mitigation dry run/live | 8080/3306/2121/2222 | Internal |
 | **Redis** | Job queue & async processing | 6379 | Internal |
+| **Nginx** | Reverse proxy, load balancer, SSL termination (optional) | 80/443 | Public |
 | **Ollama** | Local LLM inference (runs on host) | 11434 | Host machine |
 | **docker network** | Isolated bridge network (raven-network) | - | Internal only |
 

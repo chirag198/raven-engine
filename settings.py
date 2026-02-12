@@ -47,11 +47,11 @@ class LLMConfig(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # Provider selection: "ollama", "openai", "azure", or "auto" (tries in priority order)
+    # Provider selection: "ollama", "openai", "azure", "dial", or "auto" (tries in priority order)
     provider: str = Field(
         default="auto",
         validation_alias="LLM_PROVIDER",
-        description="LLM provider: 'ollama', 'openai', 'azure', or 'auto'",
+        description="LLM provider: 'ollama', 'openai', 'azure', 'dial', or 'auto'",
     )
     model: str = Field(default="mistral", validation_alias="LLM_MODEL")
     langchain_api_key: str = Field(default="", validation_alias="LANGCHAIN_API_KEY")
@@ -60,6 +60,18 @@ class LLMConfig(BaseSettings):
     azure_openai_endpoint: str = Field(default="", validation_alias="AZURE_OPENAI_ENDPOINT")
     use_ollama: bool = Field(default=True, validation_alias="USE_OLLAMA")
     ollama_endpoint: str = Field(default="http://localhost:11434", validation_alias="OLLAMA_ENDPOINT")
+
+    # EPAM DIAL configuration (Azure OpenAI-compatible)
+    dial_api_key: str = Field(default="", validation_alias="DIAL_API_KEY")
+    dial_endpoint: str = Field(
+        default="https://ai-proxy.lab.epam.com",
+        validation_alias="DIAL_ENDPOINT"
+    )
+    dial_deployment: str = Field(default="", validation_alias="DIAL_DEPLOYMENT")
+    dial_api_version: str = Field(
+        default="2024-02-01",
+        validation_alias="DIAL_API_VERSION"
+    )
 
     @field_validator("model")
     @classmethod
@@ -253,21 +265,31 @@ class ToolRegistry(BaseSettings):
         description="Path to nikto script"
     )
 
-    # Code scanning tools
+    # Code scanning tools - SonarQube/SonarCloud
     sonarqube_enabled: bool = Field(
         default=False,
         validation_alias="SONARQUBE_ENABLED",
         description="Enable SonarQube for code analysis"
     )
     sonarqube_endpoint: str = Field(
-        default="http://localhost:9000",
+        default="https://sonarcloud.io",
         validation_alias="SONARQUBE_ENDPOINT",
-        description="SonarQube server endpoint"
+        description="SonarQube/SonarCloud server endpoint"
     )
     sonarqube_token: str = Field(
         default="",
         validation_alias="SONARQUBE_TOKEN",
         description="SonarQube authentication token"
+    )
+    sonarqube_organization: str = Field(
+        default="",
+        validation_alias="SONARQUBE_ORGANIZATION",
+        description="SonarCloud organization key (required for SonarCloud)"
+    )
+    sonarqube_project_key: str = Field(
+        default="",
+        validation_alias="SONARQUBE_PROJECT_KEY",
+        description="Default SonarQube project key"
     )
 
     # Job queuing

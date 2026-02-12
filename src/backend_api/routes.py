@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException
 from src.backend_api.models import (
     AIReadinessResponse,
     APIScanRequest,
-    CodeScanRequest,
+    CodeQLScanRequest,
     MitigationListResponse,
     MitigationRequest,
     MitigationResponse,
@@ -23,6 +23,11 @@ from src.backend_api.models import (
     ScanRequest,
     ScanResponse,
     ScanSummaryItem,
+    SonarQubeCredentialsRequest,
+    SonarQubeCredentialsResponse,
+    SonarQubeProjectsResponse,
+    SonarQubeScanRequest,
+    SonarQubeScanResponse,
     SystemMitigationRequest,
     SystemRollbackRequest,
     VulnerabilityResponse,
@@ -40,16 +45,20 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+# ============================================================================
+# Background Task Helpers
+# ============================================================================
+
 async def _execute_scan_background(scan_id: str, target: str, scan_type_str: str) -> None:
     """Execute scan in background and update job status.
-    
+
     Args:
         scan_id: Scan job identifier
         target: Target to scan
         scan_type_str: Type of scan to execute
     """
     job_manager = get_job_manager()
-    
+
     try:
         job_manager.set_processing(scan_id)
         logger.info(f"Background scan started: {scan_id}")
@@ -60,10 +69,10 @@ async def _execute_scan_background(scan_id: str, target: str, scan_type_str: str
             target=target,
             variant=scan_type_str,
         )
-        
+
         job_manager.set_completed(scan_id, result)
         logger.info(f"Background scan completed: {scan_id}")
-        
+
     except Exception as scan_error:
         logger.error(f"Background scan failed for {scan_id}: {scan_error}", exc_info=True)
         job_manager.set_failed(scan_id, str(scan_error))
@@ -108,6 +117,52 @@ async def _execute_system_mitigation_background(
         job_manager.set_failed(mitigation_id, str(mitigation_error))
 
 
+async def _execute_sonarqube_scan_background(
+    scan_id: str,
+    target: str,
+    project_key: str | None,
+    token: str | None,
+    organization: str | None,
+    endpoint: str | None,
+    include_hotspots: bool,
+) -> None:
+    """Execute SonarQube scan in background and update job status."""
+    job_manager = get_job_manager()
+
+    try:
+        job_manager.set_processing(scan_id)
+        logger.info(f"Background SonarQube scan started: {scan_id}")
+
+        # Build scan kwargs
+        scan_kwargs = {
+            "project_key": project_key,
+            "token": token,
+            "organization": organization,
+            "endpoint": endpoint,
+            "include_hotspots": include_hotspots,
+        }
+        # Remove None values to use defaults from config
+        scan_kwargs = {k: v for k, v in scan_kwargs.items() if v is not None}
+
+        # Execute scan in thread pool
+        result = await asyncio.to_thread(
+            ScanService.execute_sonarqube_scan,
+            target=target,
+            **scan_kwargs
+        )
+
+        job_manager.set_completed(scan_id, result)
+        logger.info(f"Background SonarQube scan completed: {scan_id}")
+
+    except Exception as scan_error:
+        logger.error(f"Background SonarQube scan failed for {scan_id}: {scan_error}", exc_info=True)
+        job_manager.set_failed(scan_id, str(scan_error))
+
+
+# ============================================================================
+# Health & Status Endpoints
+# ============================================================================
+
 @router.get("/", tags=["health"])
 async def root() -> dict[str, Any]:
     """Health check and service information, including redis and job queue."""
@@ -118,7 +173,7 @@ async def root() -> dict[str, Any]:
         "status": "operational",
         "service": "RAVEN Security Scanner API",
         "version": "2.0.0",
-        "tools": ["nmap", "nikto", "sqlmap", "dirb"],
+        "tools": ["nmap", "nikto", "sqlmap", "dirb", "codeql", "sonarqube"],
         "redis": {
             "connected": job_queue_health.get("redis_connected", False),
             "healthy": job_queue_health.get("healthy", False),
@@ -168,7 +223,7 @@ def ai_readiness() -> dict[str, Any]:
                 "ready": True,
                 "provider": provider,
                 "model": model,
-                "message": f"✅ AI system is ready using {type(llm).__name__}",
+                "message": f"AI system is ready using {type(llm).__name__}",
                 "error": None,
             }
         except Exception as e:
@@ -190,6 +245,10 @@ def ai_readiness() -> dict[str, Any]:
             "error": str(e),
         }
 
+
+# ============================================================================
+# System (Nmap) Scanning Endpoints
+# ============================================================================
 
 @router.post("/api/scan", response_model=ScanResponse, tags=["scanning"])
 async def scan_nmap(request: ScanRequest) -> dict[str, Any]:
@@ -263,14 +322,14 @@ async def scan_nmap(request: ScanRequest) -> dict[str, Any]:
 
         # Start scan execution in background (non-blocking)
         asyncio.create_task(_execute_scan_background(scan_id, request.target, scan_type_str))
-        
+
         return {
             "status": "queued",
             "scan_id": scan_id,
             "message": "Scan submitted successfully and will be processed in background",
             "target": request.target,
         }
-        
+
     except HTTPException:
         raise
     except Exception as e:
@@ -306,6 +365,236 @@ def web_vulnerability_scan(request: WebScanRequest) -> dict[str, Any]:
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
+# ============================================================================
+# CodeQL Code Scan Endpoints (Scanner Service)
+# ============================================================================
+
+@router.post("/api/code-scan/codeql", tags=["scanning"])
+def code_scan_codeql(request: CodeQLScanRequest) -> dict[str, Any]:
+    """Run CodeQL code scan on source path. Returns vulnerabilities and SARIF path.
+
+    This endpoint uses CodeQL via the Scanner Service container.
+
+    Args:
+        request: CodeQL scan request with source_path and language.
+
+    Returns:
+        Scan results with vulnerabilities and SARIF path.
+    """
+    try:
+        result = ScanService.execute_code_scan(
+            target=request.source_path,
+            language=request.language,
+        )
+        return result
+    except Exception as e:
+        logger.exception("CodeQL scan failed")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+# ============================================================================
+# SonarQube/SonarCloud Code Scan Endpoints (Async)
+# ============================================================================
+
+@router.post(
+    "/api/code-scan/sonarqube/validate",
+    response_model=SonarQubeCredentialsResponse,
+    tags=["scanning"]
+)
+async def validate_sonarqube_credentials(
+    request: SonarQubeCredentialsRequest
+) -> dict[str, Any]:
+    """Validate SonarQube/SonarCloud credentials asynchronously.
+
+    Tests the provided token and organization against the SonarQube/SonarCloud
+    API to verify they are valid.
+
+    Args:
+        request: Credentials to validate.
+
+    Returns:
+        Validation result with user info if valid.
+    """
+    logger.info("SonarQube credential validation requested")
+
+    try:
+        from src.services.scanner_gateway.scanners.sonarqube_service import SonarQubeService
+
+        scanner = SonarQubeService()
+
+        # Execute validation in thread pool for async support
+        result = await asyncio.to_thread(
+            scanner.validate_credentials,
+            token=request.token,
+            organization=request.organization,
+            endpoint=request.endpoint,
+        )
+
+        return {
+            "valid": result.get("valid", False),
+            "user": result.get("user"),
+            "name": result.get("name"),
+            "email": result.get("email"),
+            "error": result.get("error"),
+        }
+    except Exception as e:
+        logger.error(f"Credential validation failed: {e}")
+        return {
+            "valid": False,
+            "error": str(e),
+        }
+
+
+@router.post(
+    "/api/code-scan/sonarqube/projects",
+    response_model=SonarQubeProjectsResponse,
+    tags=["scanning"]
+)
+async def list_sonarqube_projects(
+    request: SonarQubeCredentialsRequest
+) -> dict[str, Any]:
+    """List available projects in SonarQube/SonarCloud asynchronously.
+
+    Returns all projects accessible to the provided credentials
+    within the specified organization.
+
+    Args:
+        request: Credentials to use for listing projects.
+
+    Returns:
+        List of available projects.
+    """
+    logger.info("SonarQube project listing requested")
+
+    try:
+        from src.services.scanner_gateway.scanners.sonarqube_service import SonarQubeService
+
+        scanner = SonarQubeService()
+
+        # Execute in thread pool for async support
+        result = await asyncio.to_thread(
+            scanner.list_projects,
+            token=request.token,
+            organization=request.organization,
+            endpoint=request.endpoint,
+        )
+
+        return {
+            "status": result.get("status", "success"),
+            "count": result.get("count", 0),
+            "projects": result.get("projects", []),
+            "error": result.get("error"),
+        }
+    except Exception as e:
+        logger.error(f"Project listing failed: {e}")
+        return {
+            "status": "error",
+            "count": 0,
+            "projects": [],
+            "error": str(e),
+        }
+
+
+@router.post("/api/code-scan/sonarqube", response_model=SonarQubeScanResponse, tags=["scanning"])
+async def code_scan_sonarqube(request: SonarQubeScanRequest) -> dict[str, Any]:
+    """Execute async static code analysis scan via SonarQube/SonarCloud.
+
+    Fetches existing analysis results from SonarQube/SonarCloud for the
+    specified project. The project must already be analyzed in SonarCloud.
+
+    This endpoint is fully async - it queues the scan and returns immediately.
+    Poll /api/jobs/{scan_id} for results.
+
+    Args:
+        request: Code scan request with target GitHub URL and optional credentials.
+
+    Returns:
+        Scan submission response with scan_id for tracking.
+    """
+    from settings import Settings
+    config = Settings()
+    job_manager = get_job_manager()
+
+    logger.info(f"SonarQube code scan requested: {request.target}")
+
+    # Generate scan_id
+    scan_id = str(uuid.uuid4())
+    logger.info(f"Generated scan_id for SonarQube scan: {scan_id}")
+
+    try:
+        # Submit job to queue
+        payload = {
+            "target": request.target,
+            "scan_type": "sonarqube",
+            "project_key": request.project_key,
+        }
+
+        success = job_manager.submit_job(
+            job_id=scan_id,
+            job_type="code-scan",
+            target=request.target,
+            payload=payload,
+        )
+
+        if not success:
+            logger.error(f"Failed to submit SonarQube scan job {scan_id}")
+            raise HTTPException(
+                status_code=503,
+                detail="Job queue unavailable. Check Redis connection."
+            )
+
+        # Start scan execution in background (non-blocking)
+        asyncio.create_task(_execute_sonarqube_scan_background(
+            scan_id=scan_id,
+            target=request.target,
+            project_key=request.project_key,
+            token=request.token,
+            organization=request.organization,
+            endpoint=request.endpoint,
+            include_hotspots=request.include_hotspots,
+        ))
+
+        return {
+            "status": "queued",
+            "target": request.target,
+            "project_key": request.project_key,
+            "summary": None,
+            "vulnerabilities": [],
+            "bugs": [],
+            "code_smells": [],
+            "security_hotspots": [],
+            "error": None,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"SonarQube scan submission failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+# ============================================================================
+# API Scan Endpoints
+# ============================================================================
+
+@router.post("/api/api-scan", tags=["scanning"])
+def api_scan(request: APIScanRequest) -> dict[str, Any]:
+    """Run API vulnerability scan (over-exposure, IDOR)."""
+    try:
+        result = ScanService.execute_api_scan(
+            target=request.target,
+            openapi_spec_url=request.openapi_spec_url,
+        )
+        return result
+    except Exception as e:
+        logger.exception("API scan failed")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+# ============================================================================
+# Mitigation Endpoints
+# ============================================================================
+
 @router.post("/api/mitigate-code", response_model=MitigationResponse, tags=["mitigation"])
 async def submit_mitigation_code_job(request: MitigationRequest) -> dict[str, Any]:
     """Submit code (SARIF) mitigation job.
@@ -325,7 +614,7 @@ async def submit_mitigation_code_job(request: MitigationRequest) -> dict[str, An
     """
     from settings import Settings
     from src.common.correlation_manager import get_correlation_manager
-    
+
     config = Settings()
     mitigator_service_url = os.getenv(
         "MITIGATOR_SERVICE_URL",
@@ -344,7 +633,7 @@ async def submit_mitigation_code_job(request: MitigationRequest) -> dict[str, An
         logger.info(f"[DEV MODE] Auto-generated mitigation_id: {mitigation_id}")
     else:
         mitigation_id = request.mitigation_id
-    
+
     # If scan_id is provided, create secure correlation
     if request.scan_id:
         correlation_manager = get_correlation_manager()
@@ -355,7 +644,7 @@ async def submit_mitigation_code_job(request: MitigationRequest) -> dict[str, An
             metadata={"created_at": datetime.utcnow().isoformat()}
         )
         logger.info(f"Linked scan to mitigation (IDs stored separately for security)")
-    
+
     logger.info(f"Mitigation job submitted: {mitigation_id}")
     logger.info(f"  Target: {request.sarif_report_path}")
     logger.info(f"  Language: {request.source_language}")
@@ -501,34 +790,6 @@ async def system_mitigate(request: SystemMitigationRequest) -> dict[str, Any]:
     }
 
 
-@router.post("/api/code-scan", tags=["scanning"])
-def code_scan(request: CodeScanRequest) -> dict[str, Any]:
-    """Run CodeQL code scan on source path. Returns vulnerabilities and SARIF path."""
-    try:
-        result = ScanService.execute_code_scan(
-            target=request.source_path,
-            language=request.language,
-        )
-        return result
-    except Exception as e:
-        logger.exception("Code scan failed")
-        raise HTTPException(status_code=500, detail=str(e)) from e
-
-
-@router.post("/api/api-scan", tags=["scanning"])
-def api_scan(request: APIScanRequest) -> dict[str, Any]:
-    """Run API vulnerability scan (over-exposure, IDOR)."""
-    try:
-        result = ScanService.execute_api_scan(
-            target=request.target,
-            openapi_spec_url=request.openapi_spec_url,
-        )
-        return result
-    except Exception as e:
-        logger.exception("API scan failed")
-        raise HTTPException(status_code=500, detail=str(e)) from e
-
-
 @router.post("/api/system-mitigate/rollback", tags=["mitigation"])
 async def system_mitigate_rollback(request: SystemRollbackRequest) -> dict[str, Any]:
     """Run rollback for a previous system mitigation (user-triggered)."""
@@ -546,6 +807,10 @@ async def system_mitigate_rollback(request: SystemRollbackRequest) -> dict[str, 
         "message": exec_result.message,
     }
 
+
+# ============================================================================
+# Job Status Endpoints
+# ============================================================================
 
 @router.get("/api/jobs/{job_id}", tags=["jobs"])
 async def get_job_status(job_id: str) -> dict[str, Any]:

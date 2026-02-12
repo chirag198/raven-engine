@@ -27,9 +27,10 @@ class ScanService:
     # Supported scan types
     SYSTEM_SCANS = ("system", "system-quick", "system-full", "system-vuln")
     WEB_SCANS = ("web",)
-    CODE_SCANS = ("code",)
+    CODE_SCANS = ("code", "codeql")
+    SONARQUBE_SCANS = ("sonarqube", "sonarcloud")
     API_SCANS = ("api", "api-vuln")
-    ALL_SCAN_TYPES = SYSTEM_SCANS + WEB_SCANS + CODE_SCANS + API_SCANS
+    ALL_SCAN_TYPES = SYSTEM_SCANS + WEB_SCANS + CODE_SCANS + SONARQUBE_SCANS + API_SCANS
 
     @classmethod
     def is_valid_scan_type(cls, scan_type: str) -> bool:
@@ -165,3 +166,54 @@ class ScanService:
             API scan results with vulnerabilities.
         """
         return cls.execute_scan("api", target, **kwargs)
+
+    @classmethod
+    def execute_sonarqube_scan(
+        cls,
+        target: str,
+        project_key: str = None,
+        token: str = None,
+        organization: str = None,
+        endpoint: str = None,
+        include_hotspots: bool = True,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Execute SonarQube/SonarCloud code analysis.
+
+        This method fetches existing analysis results from SonarQube/SonarCloud.
+        The project must already be analyzed in SonarCloud.
+
+        Args:
+            target: GitHub repo URL or project identifier.
+            project_key: SonarQube project key (derived from target if not provided).
+            token: SonarQube token (uses config default if not provided).
+            organization: SonarCloud organization (uses config default if not provided).
+            endpoint: SonarQube endpoint (uses config default if not provided).
+            include_hotspots: Include security hotspots in results.
+            **kwargs: Additional analysis options.
+
+        Returns:
+            SonarQube analysis results with issues.
+
+        Raises:
+            Exception: If scan fails.
+        """
+        logger.info(f"Executing SonarQube scan on {target}")
+
+        try:
+            scanner = ScannerFactory.get_service("sonarqube")
+            logger.debug(f"Using scanner: {scanner.__class__.__name__}")
+            result = scanner.scan(
+                target=target,
+                project_key=project_key,
+                token=token,
+                organization=organization,
+                endpoint=endpoint,
+                include_hotspots=include_hotspots,
+                **kwargs,
+            )
+            logger.info("SonarQube scan completed successfully")
+            return result
+        except Exception as e:
+            logger.error(f"SonarQube scan failed: {e}", exc_info=True)
+            raise
