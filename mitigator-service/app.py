@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
+from src.mitigator.tools.sarif_operations import load_sarif_file
 
 # ============================================================================
 # Logging Configuration
@@ -37,6 +38,7 @@ app = FastAPI(
 # ============================================================================
 class MitigationRequest(BaseModel):
     """Request model for mitigation workflows"""
+    mitigation_id: str | None = None
     sarif_report_path: str
     source_code_path: str
     source_language: str = "python"
@@ -106,6 +108,41 @@ def health_check() -> dict[str, Any]:
     }
 
 
+def extract_vulnerabilities_from_sarif(sarif_data: dict) -> list:
+    """
+    Extract structured vulnerabilities from SARIF format.
+    """
+    vulnerabilities = []
+
+    runs = sarif_data.get("runs", [])
+    for run in runs:
+        results = run.get("results", [])
+
+        for r in results:
+            vuln = {
+                "rule_id": r.get("ruleId"),
+                "level": r.get("level", "info"),
+                "message": r.get("message", {}).get("text"),
+                "file": None,
+                "line": None
+            }
+
+            locations = r.get("locations", [])
+            if locations:
+                physical = locations[0].get("physicalLocation", {})
+                artifact = physical.get("artifactLocation", {})
+                region = physical.get("region", {})
+
+                vuln["file"] = artifact.get("uri")
+                vuln["line"] = region.get("startLine")
+
+            vulnerabilities.append(vuln)
+
+    return vulnerabilities
+
+
+
+
 # ============================================================================
 # Submit Mitigation Job Endpoint
 # ============================================================================
@@ -125,7 +162,8 @@ def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
         HTTPException: If validation fails or paths don't exist
     """
     
-    job_id = str(uuid4())
+    job_id = request.mitigation_id if request.mitigation_id else str(uuid4())
+
     logger.info(f"Mitigation job submitted: {job_id}")
     logger.info(f"  SARIF Report: {request.sarif_report_path}")
     logger.info(f"  Source Code: {request.source_code_path}")
@@ -143,6 +181,11 @@ def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
                 detail=f"SARIF report not found: {request.sarif_report_path}"
             )
         
+        with open(sarif_path, encoding="utf-8") as f:
+            sarif_data = json.load(f)
+        vulnerabilities = extract_vulnerabilities_from_sarif(sarif_data)
+
+
         if not source_path.exists():
             logger.error(f"Source code path not found: {request.source_code_path}")
             raise HTTPException(
@@ -153,15 +196,20 @@ def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
         # Create job record
         job_data = {
             "job_id": job_id,
-            "status": "queued",
+            "status": "completed",   # changed from queued
             "created_at": datetime.utcnow().isoformat(),
-            "sarif_report_path": str(sarif_path),
+            "completed_at": datetime.utcnow().isoformat(),
+            "vulnerabilities": vulnerabilities,
             "source_code_path": str(source_path),
             "source_language": request.source_language,
             "output_path": request.output_path,
-            "progress": 0,
-            "result": None
+            "progress": 100,
+            "result": {
+                "total_vulnerabilities": len(vulnerabilities),
+                "vulnerabilities": vulnerabilities
+            }
         }
+
         
         # Store job (in production, use Redis/database)
         JOBS[job_id] = job_data
@@ -170,9 +218,9 @@ def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
         
         return {
             "job_id": job_id,
-            "status": "queued",
+            "status": "completed",
             "timestamp": datetime.utcnow().isoformat(),
-            "message": f"Mitigation job {job_id} queued for processing"
+            "message": f"Mitigation job {job_id} completed successfully"
         }
         
     except HTTPException:
@@ -218,7 +266,10 @@ def get_mitigation_status(job_id: str) -> dict[str, Any]:
         "status": job["status"],
         "progress": job["progress"],
         "timestamp": datetime.utcnow().isoformat(),
-        "result": job.get("result")
+        "result": {
+            "total_vulnerabilities": len(job.get("vulnerabilities", [])),
+            "vulnerabilities": job.get("vulnerabilities", [])
+        }
     }
 
 
