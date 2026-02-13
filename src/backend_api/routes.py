@@ -651,18 +651,19 @@ async def submit_mitigation_code_job(request: MitigationRequest) -> dict[str, An
 
     try:
         # Validate input paths exist
-        sarif_path = Path(request.sarif_report_path)
-        source_path = Path(request.source_code_path)
+        # sarif_path = Path(request.sarif_report_path)
+        # source_path = Path(request.source_code_path)
 
-        if not sarif_path.exists():
-            raise ValueError(f"SARIF report not found: {request.sarif_report_path}")
-        if not source_path.exists():
-            raise ValueError(f"Source code path not found: {request.source_code_path}")
+        # if not sarif_path.exists():
+        #     raise ValueError(f"SARIF report not found: {request.sarif_report_path}")
+        # if not source_path.exists():
+        #     raise ValueError(f"Source code path not found: {request.source_code_path}")
 
         # Prepare job payload for mitigator service
         job_payload = {
-            "sarif_report_path": str(sarif_path),
-            "source_code_path": str(source_path),
+            "mitigation_id": mitigation_id,
+            "sarif_report_path": request.sarif_report_path,
+            "source_code_path": request.source_code_path,
             "source_language": request.source_language,
             "output_path": request.output_path,
         }

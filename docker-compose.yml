@@ -229,8 +229,8 @@ services:
     volumes:
       # Mount source code and input/output directories
       - ./src:/app/src:ro
-      - ./input:/app/input:ro
-      - ./output:/app/output
+      - ./input:/input:ro
+      - ./output:/output
       - ./.env:/app/.env:ro
 
 # Networks
