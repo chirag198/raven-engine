@@ -7,6 +7,8 @@ Ensures consistent pattern across the system.
 from abc import ABC, abstractmethod
 from typing import Any
 
+from src.common.execution import ExecutionAgent, get_execution_agent
+
 
 class BaseOperationService(ABC):
     """Abstract base for all operation services.
@@ -71,3 +73,12 @@ class BaseOperationService(ABC):
             Exception: If operation fails (from handler)
         """
         pass
+
+    @classmethod
+    def get_execution_agent(cls, container_name: str | None = None) -> ExecutionAgent:
+        """Return the shared execution agent for running commands on target containers.
+
+        Used by MitigationService (and optionally ScanService) when mitigation
+        or corrective actions need to run shell commands in raven-target.
+        """
+        return get_execution_agent(container_name)

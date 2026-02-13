@@ -15,6 +15,7 @@ build/
 coverage/
 *.sqlite3
 *.db
+tmpclaude-*
 
 
 # Byte-compiled / optimized / DLL files

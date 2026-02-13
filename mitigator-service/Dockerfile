@@ -37,6 +37,7 @@ WORKDIR /app
 COPY --chown=mitigator:mitigator src/ /app/src/
 COPY --chown=mitigator:mitigator mitigator-service/requirements.txt /app/requirements.txt
 COPY --chown=mitigator:mitigator mitigator-service/app.py /app/app.py
+COPY --chown=mitigator:mitigator settings.py /app/settings.py
 
 # ============================================================================
 # Install Python Dependencies
@@ -56,6 +57,7 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
     langchain-openai \
     langgraph \
     langgraph-checkpoint-sqlite \
+    pydantic-settings \
     && rm -rf /root/.cache
 
 # Note: Full pyproject.toml dependencies would be installed in production

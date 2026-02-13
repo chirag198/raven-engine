@@ -4,7 +4,7 @@ Isolated vulnerability mitigation service using LangChain agents.
 Handles automated code remediation and vulnerability fixing workflows.
 """
 
-import json
+import asyncio
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -14,6 +14,11 @@ from uuid import uuid4
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from src.mitigator.tools.sarif_operations import load_sarif_file
+
+from src.mitigator.agents.enums import WorkflowName
+from src.mitigator.config.models.mitigation_config import MitigationConfig
+from src.mitigator.enums import SupportedLanguages
+from src.mitigator.workflows.factory import WorkflowFactory
 
 # ============================================================================
 # Logging Configuration
@@ -70,6 +75,7 @@ class MitigationStatusResponse(BaseModel):
     progress: int
     timestamp: str
     result: dict[str, Any] | None = None
+    error: str | None = None
 
 
 class HealthResponse(BaseModel):
@@ -82,6 +88,67 @@ class HealthResponse(BaseModel):
 
 # In-memory job tracking (for demo - use Redis in production)
 JOBS = {}
+
+
+def _request_to_mitigation_config(
+    sarif_report_path: str,
+    source_code_path: str,
+    source_language: str,
+    output_path: str,
+) -> MitigationConfig:
+    """Build MitigationConfig from HTTP request body."""
+    try:
+        lang = SupportedLanguages(source_language.lower())
+    except ValueError:
+        lang = SupportedLanguages.PYTHON
+    return MitigationConfig(
+        sarif_report_path=sarif_report_path,
+        mitigation_input_path=source_code_path,
+        mitigation_output_path=output_path,
+        source_language=lang,
+    )
+
+
+def _workflow_name_for_language(source_language: str) -> str:
+    """Map source_language to workflow name. Default: vulnerability_remediation."""
+    return str(WorkflowName.VULNERABILITY_REMEDIATION)
+
+
+async def process_job(job_id: str) -> None:
+    """Run the mitigation workflow for a queued job and update JOBS status/result."""
+    if job_id not in JOBS:
+        return
+    job = JOBS[job_id]
+    if job.get("status") != "queued":
+        return
+
+    job["status"] = "running"
+    job["progress"] = 10
+
+    try:
+        config = _request_to_mitigation_config(
+            sarif_report_path=job["sarif_report_path"],
+            source_code_path=job["source_code_path"],
+            source_language=job["source_language"],
+            output_path=job["output_path"],
+        )
+        workflow_name = _workflow_name_for_language(job["source_language"])
+
+        await WorkflowFactory.execute_workflow(config, workflow_name)
+
+        job["status"] = "completed"
+        job["progress"] = 100
+        job["result"] = {
+            "output_path": config.mitigation_output_path,
+            "message": "Mitigation workflow completed successfully",
+        }
+        logger.info(f"Mitigation job {job_id} completed successfully")
+    except Exception as e:
+        logger.exception(f"Mitigation job {job_id} failed: {e}")
+        job["status"] = "failed"
+        job["progress"] = 0
+        job["result"] = {"error": str(e)}
+        job["error"] = str(e)
 
 
 # ============================================================================
@@ -147,19 +214,11 @@ def extract_vulnerabilities_from_sarif(sarif_data: dict) -> list:
 # Submit Mitigation Job Endpoint
 # ============================================================================
 @app.post("/mitigate", response_model=MitigationResponse)
-def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
-    """Submit vulnerability mitigation job
-    
-    Jobs are processed asynchronously. Returns job_id for status polling.
-    
-    Args:
-        request: MitigationRequest with SARIF report and source code paths
-        
-    Returns:
-        MitigationResponse with job_id and status
-        
-    Raises:
-        HTTPException: If validation fails or paths don't exist
+async def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
+    """Submit vulnerability mitigation job.
+
+    Jobs are processed asynchronously in a background task. Returns job_id for
+    status polling via GET /mitigate/status/{job_id}.
     """
     
     job_id = request.mitigation_id if request.mitigation_id else str(uuid4())
@@ -168,17 +227,16 @@ def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
     logger.info(f"  SARIF Report: {request.sarif_report_path}")
     logger.info(f"  Source Code: {request.source_code_path}")
     logger.info(f"  Language: {request.source_language}")
-    
+
     try:
-        # Validate input paths exist
         sarif_path = Path(request.sarif_report_path)
         source_path = Path(request.source_code_path)
-        
+
         if not sarif_path.exists():
             logger.error(f"SARIF report not found: {request.sarif_report_path}")
             raise HTTPException(
                 status_code=404,
-                detail=f"SARIF report not found: {request.sarif_report_path}"
+                detail=f"SARIF report not found: {request.sarif_report_path}",
             )
         
         with open(sarif_path, encoding="utf-8") as f:
@@ -190,10 +248,9 @@ def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
             logger.error(f"Source code path not found: {request.source_code_path}")
             raise HTTPException(
                 status_code=404,
-                detail=f"Source code path not found: {request.source_code_path}"
+                detail=f"Source code path not found: {request.source_code_path}",
             )
-        
-        # Create job record
+
         job_data = {
             "job_id": job_id,
             "status": "completed",   # changed from queued
@@ -213,23 +270,25 @@ def submit_mitigation_job(request: MitigationRequest) -> dict[str, Any]:
         
         # Store job (in production, use Redis/database)
         JOBS[job_id] = job_data
-        
-        logger.info(f"✅ Mitigation job queued: {job_id}")
-        
+
+        asyncio.create_task(process_job(job_id))
+
+        logger.info(f"Mitigation job queued: {job_id}")
+
         return {
             "job_id": job_id,
             "status": "completed",
             "timestamp": datetime.utcnow().isoformat(),
             "message": f"Mitigation job {job_id} completed successfully"
         }
-        
+
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Error submitting job: {str(e)}", exc_info=True)
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to submit mitigation job: {str(e)}"
+            detail=f"Failed to submit mitigation job: {str(e)}",
         )
 
 

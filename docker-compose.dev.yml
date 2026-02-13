@@ -1,0 +1,36 @@
+# Development Override - Enables Hot Reload
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile demo up -d
+#
+# This file overrides production settings for development:
+# - Uses development build target for backend-api (with --reload)
+# - Mounts source code for live changes
+# - Enables DEV_MODE environment variable
+#
+# Note: scanner-service and mitigator-service don't have multi-stage Dockerfiles,
+# so they use the same build but with volume mounts for development.
+
+services:
+  backend-api:
+    build:
+      target: development
+    environment:
+      - DEV_MODE=true
+    volumes:
+      - ./src:/app/src
+      - ./output:/app/output
+      - ./input:/app/input:ro
+
+  scanner-service:
+    environment:
+      - DEV_MODE=true
+    volumes:
+      - ./scanner-service/app.py:/app/app.py
+
+  mitigator-service:
+    environment:
+      - DEV_MODE=true
+    volumes:
+      - ./mitigator-service/app.py:/app/app.py
+      - ./src:/app/src
+      - ./input:/app/input:ro
+      - ./output:/app/output

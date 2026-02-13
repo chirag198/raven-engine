@@ -96,15 +96,48 @@ def _get_azure_openai_client() -> Any | None:
         return None
 
 
+def _get_dial_client() -> Any | None:
+    """Create EPAM DIAL chat model client.
+
+    DIAL uses the Azure OpenAI API format but connects to EPAM's AI proxy endpoint.
+
+    Returns:
+        AzureChatOpenAI client configured for DIAL if credentials provided, None otherwise.
+    """
+    config = Settings()
+
+    if not config.llm.dial_api_key or not config.llm.dial_deployment:
+        logger.debug("EPAM DIAL credentials not configured")
+        return None
+
+    try:
+        logger.info(f"Initializing EPAM DIAL with deployment: {config.llm.dial_deployment}")
+        logger.info(f"  Endpoint: {config.llm.dial_endpoint}")
+        logger.info(f"  API Version: {config.llm.dial_api_version}")
+
+        # DIAL uses Azure OpenAI client but with EPAM's endpoint
+        return AzureChatOpenAI(
+            api_key=config.llm.dial_api_key,
+            api_version=config.llm.dial_api_version,
+            azure_endpoint=config.llm.dial_endpoint,
+            azure_deployment=config.llm.dial_deployment,
+            temperature=0,
+        )
+    except Exception as e:
+        logger.error(f"Failed to initialize EPAM DIAL: {e}")
+        return None
+
+
 # Provider registry: maps provider names to factory functions
 PROVIDER_REGISTRY: dict[str, Callable[[], Any | None]] = {
     "ollama": _get_ollama_client,
     "openai": _get_openai_client,
     "azure": _get_azure_openai_client,
+    "dial": _get_dial_client,
 }
 
 # Default priority order for "auto" mode
-AUTO_PROVIDER_ORDER = ["ollama", "azure", "openai"]
+AUTO_PROVIDER_ORDER = ["ollama", "dial", "azure", "openai"]
 
 
 class NoOpAgent:

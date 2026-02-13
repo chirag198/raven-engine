@@ -34,7 +34,7 @@ class RedisConfig(BaseSettings):
 class ServiceURLsConfig(BaseSettings):
     """Internal service endpoints."""
 
-    model_config = SettingsConfigDict(env_file=".env")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     scanner_gateway: str = Field(default="http://localhost:8100", validation_alias="SCANNER_GATEWAY_URL")
     backend_api: str = Field(default="http://localhost:8000", validation_alias="BACKEND_API_URL")
@@ -42,22 +42,16 @@ class ServiceURLsConfig(BaseSettings):
     code_scan: str = Field(default="http://localhost:5001", validation_alias="CODE_SCAN_URL")
 
 
-class ServiceURLsConfig(BaseSettings):
-    """Internal service endpoints."""
-
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
-
 class LLMConfig(BaseSettings):
     """Language model and LangChain settings."""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # Provider selection: "ollama", "openai", "azure", or "auto" (tries in priority order)
+    # Provider selection: "ollama", "openai", "azure", "dial", or "auto" (tries in priority order)
     provider: str = Field(
         default="auto",
         validation_alias="LLM_PROVIDER",
-        description="LLM provider: 'ollama', 'openai', 'azure', or 'auto'",
+        description="LLM provider: 'ollama', 'openai', 'azure', 'dial', or 'auto'",
     )
     model: str = Field(default="mistral", validation_alias="LLM_MODEL")
     langchain_api_key: str = Field(default="", validation_alias="LANGCHAIN_API_KEY")
@@ -66,6 +60,18 @@ class LLMConfig(BaseSettings):
     azure_openai_endpoint: str = Field(default="", validation_alias="AZURE_OPENAI_ENDPOINT")
     use_ollama: bool = Field(default=True, validation_alias="USE_OLLAMA")
     ollama_endpoint: str = Field(default="http://localhost:11434", validation_alias="OLLAMA_ENDPOINT")
+
+    # EPAM DIAL configuration (Azure OpenAI-compatible)
+    dial_api_key: str = Field(default="", validation_alias="DIAL_API_KEY")
+    dial_endpoint: str = Field(
+        default="https://ai-proxy.lab.epam.com",
+        validation_alias="DIAL_ENDPOINT"
+    )
+    dial_deployment: str = Field(default="", validation_alias="DIAL_DEPLOYMENT")
+    dial_api_version: str = Field(
+        default="2024-02-01",
+        validation_alias="DIAL_API_VERSION"
+    )
 
     @field_validator("model")
     @classmethod
@@ -183,6 +189,53 @@ class MitigationPaths(BaseSettings):
     )
 
 
+class TimeoutConfig(BaseSettings):
+    """Timeout settings for scan and mitigation operations.
+
+    Each scan type and mitigation has its own timeout value.
+    If timeout is reached without output, the operation fails.
+    """
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # Scan timeouts (in seconds)
+    system_scan_timeout: int = Field(
+        default=620,
+        validation_alias="SYSTEM_SCAN_TIMEOUT",
+        description="Timeout for system/nmap scans in seconds (default: 620s = ~10 min)"
+    )
+    web_scan_timeout: int = Field(
+        default=300,
+        validation_alias="WEB_SCAN_TIMEOUT",
+        description="Timeout for web vulnerability scans in seconds (default: 300s = 5 min)"
+    )
+    code_scan_timeout: int = Field(
+        default=900,
+        validation_alias="CODE_SCAN_TIMEOUT",
+        description="Timeout for code/CodeQL scans in seconds (default: 900s = 15 min)"
+    )
+    api_scan_timeout: int = Field(
+        default=120,
+        validation_alias="API_SCAN_TIMEOUT",
+        description="Timeout for API vulnerability scans in seconds (default: 120s = 2 min)"
+    )
+
+    # Mitigation timeout
+    mitigation_timeout: int = Field(
+        default=600,
+        validation_alias="MITIGATION_TIMEOUT",
+        description="Timeout for mitigation operations in seconds (default: 600s = 10 min)"
+    )
+
+    @field_validator("system_scan_timeout", "web_scan_timeout", "code_scan_timeout", "api_scan_timeout", "mitigation_timeout")
+    @classmethod
+    def validate_positive_timeout(cls, v: int) -> int:
+        """Ensure timeout values are positive."""
+        if v <= 0:
+            raise ValueError("Timeout must be a positive integer")
+        return v
+
+
 class ToolRegistry(BaseSettings):
     """Tool registry for scanners and mitigators (config-based tools)."""
 
@@ -212,21 +265,31 @@ class ToolRegistry(BaseSettings):
         description="Path to nikto script"
     )
 
-    # Code scanning tools
+    # Code scanning tools - SonarQube/SonarCloud
     sonarqube_enabled: bool = Field(
         default=False,
         validation_alias="SONARQUBE_ENABLED",
         description="Enable SonarQube for code analysis"
     )
     sonarqube_endpoint: str = Field(
-        default="http://localhost:9000",
+        default="https://sonarcloud.io",
         validation_alias="SONARQUBE_ENDPOINT",
-        description="SonarQube server endpoint"
+        description="SonarQube/SonarCloud server endpoint"
     )
     sonarqube_token: str = Field(
         default="",
         validation_alias="SONARQUBE_TOKEN",
         description="SonarQube authentication token"
+    )
+    sonarqube_organization: str = Field(
+        default="",
+        validation_alias="SONARQUBE_ORGANIZATION",
+        description="SonarCloud organization key (required for SonarCloud)"
+    )
+    sonarqube_project_key: str = Field(
+        default="",
+        validation_alias="SONARQUBE_PROJECT_KEY",
+        description="Default SonarQube project key"
     )
 
     # Job queuing
@@ -264,3 +327,4 @@ class Settings(BaseSettings):
     development: DevelopmentConfig = Field(default_factory=lambda: DevelopmentConfig())
     mitigation: MitigationPaths = Field(default_factory=lambda: MitigationPaths())
     tools: ToolRegistry = Field(default_factory=lambda: ToolRegistry())
+    timeouts: TimeoutConfig = Field(default_factory=lambda: TimeoutConfig())

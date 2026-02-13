@@ -1,6 +1,7 @@
 import logging
 from typing import Any
 
+from settings import Settings
 from src.services.scanner_gateway.scanners.base import BaseScanner
 from src.services.scanner_gateway.scanners.web_scanners.config_checker import (
     check_config_exposure,
@@ -23,6 +24,7 @@ from src.services.scanner_gateway.scanners.web_scanners.sqlmap_scanner import (
 from src.services.scanner_gateway.scanners.web_scanners.xss_tester import run_xss_test
 
 logger = logging.getLogger(__name__)
+config = Settings()
 
 
 class WebScannerService(BaseScanner):
@@ -35,6 +37,9 @@ class WebScannerService(BaseScanner):
 
     def scan(self, target: str, **kwargs) -> dict[str, Any]:
         logger.info(f"WebScannerService: running web scans for {target}")
+        
+        # Get timeout from kwargs or use configured default
+        timeout = kwargs.get("timeout", config.timeouts.web_scan_timeout)
 
         output: dict[str, Any] = {
             "status": "success",

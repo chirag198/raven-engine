@@ -37,6 +37,7 @@ RUN apt-get update && apt-get install -y \
     netcat-openbsd \
     wget \
     unzip \
+    iptables \
     && rm -rf /var/lib/apt/lists/*
 
 # -----------------------------------------
