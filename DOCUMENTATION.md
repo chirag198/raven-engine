@@ -6,7 +6,7 @@
 
 ## Overview
 
-RAVEN is a security platform that combines vulnerability scanning and AI-powered mitigation into a unified system. It supports system scanning (nmap), web scanning (nikto), code analysis (SonarQube), and intelligent remediation through LangGraph agents.
+RAVEN is a security platform that combines vulnerability scanning and AI-powered mitigation into a unified system. It supports system scanning (nmap), web scanning (nikto), code analysis (CodeQL), and intelligent remediation through LangGraph agents.
 
 **Architecture Completed: Phase 1-8** (Feb 11, 2026)
 - Phase 1-4: Service unification with factory pattern
@@ -102,7 +102,7 @@ class BaseOperationService(ABC):
 Supports two tool registration methods:
 
 1. **Config-based tools** (simple): Define in `.env` + `settings.py`
-   - Nmap, Nikto, SonarQube currently use this
+   - Nmap, Nikto, CodeQL currently use this
    - Tools configured via environment variables
 
 2. **Plugin-based tools** (complex): Implement `BaseTool` interface

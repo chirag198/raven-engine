@@ -247,6 +247,48 @@ case "$1" in
         echo -e "${YELLOW}💡 Tip: Use 'docker-start' for full containerized stack${NC}"
         ;;
     
+    "demo-docker-start")
+        echo -e "${GREEN}🎯 Starting Full Demo Environment (Docker)...${NC}"
+        echo -e "${GREEN}   Equivalent to: docker compose --profile demo up${NC}"
+        echo ""
+        
+        # Create network if it doesn't exist
+        docker network create raven-network 2>/dev/null || true
+        
+        echo -e "${YELLOW}   Services starting:${NC}"
+        echo -e "${YELLOW}   - Redis (job queue)${NC}"
+        echo -e "${YELLOW}   - Backend API (port 8000)${NC}"
+        echo -e "${YELLOW}   - Scanner Service (isolated, demo mode)${NC}"
+        echo -e "${YELLOW}   - Target Machine (vulnerable test system)${NC}"
+        echo -e "${YELLOW}   - Mitigator Service (LLM-enabled, demo mode)${NC}"
+        echo ""
+        
+        docker compose --profile demo up -d
+        
+        # Wait for services to be ready
+        echo -e "${YELLOW}   Waiting for services to initialize...${NC}"
+        sleep 5
+        
+        echo -e "${GREEN}✅ Full demo environment started!${NC}"
+        echo ""
+        echo -e "${GREEN}   Services:${NC}"
+        echo -e "${GREEN}   - Backend API:     http://localhost:8000${NC}"
+        echo -e "${GREEN}   - API Docs:        http://localhost:8000/docs${NC}"
+        echo -e "${GREEN}   - Target Web:      http://localhost:80${NC}"
+        echo -e "${GREEN}   - Health Check:    http://localhost:8000/api/health${NC}"
+        echo ""
+        echo -e "${YELLOW}   View logs: ./dev.sh docker-logs${NC}"
+        echo -e "${YELLOW}   Stop all:  ./dev.sh demo-docker-stop${NC}"
+        ;;
+    
+    "demo-docker-stop")
+        echo -e "${YELLOW}🛑 Stopping Full Demo Environment...${NC}"
+        docker compose --profile demo down
+        echo -e "${GREEN}✅ All demo services stopped${NC}"
+        ;;
+    
+    "demo-stop")
+    
     *)
         echo -e "${YELLOW}🛠️  RAVEN Development Helper Script${NC}"
         echo ""
@@ -260,32 +302,39 @@ case "$1" in
         echo "  test-ai         - Test AI readiness endpoint"
         echo ""
         echo -e "${YELLOW}DOCKER DEPLOYMENT:${NC}"
-        echo "  docker-start    - Start complete stack (Docker Compose)"
-        echo "  docker-stop     - Stop Docker Compose stack"
-        echo "  docker-logs     - View Docker logs"
-        echo "  docker-rebuild  - Rebuild Docker images from scratch"
+        echo "  docker-start       - Start complete stack (Docker Compose, no profiles)"
+        echo "  docker-stop        - Stop Docker Compose stack"
+        echo "  docker-logs        - View Docker logs"
+        echo "  docker-rebuild     - Rebuild Docker images from scratch"
         echo ""
-        echo -e "${YELLOW}DEMO ENVIRONMENT:${NC}"
-        echo "  demo-start      - Start Redis + vulnerable target machine"
-        echo "  demo-stop       - Stop demo services (Redis + target)"
+        echo -e "${YELLOW}DEMO ENVIRONMENT (Hybrid - Redis + Backend local):${NC}"
+        echo "  demo-start         - Start Redis + vulnerable target machine (Docker)"
+        echo "  demo-stop          - Stop Redis + target machine"
+        echo ""
+        echo -e "${YELLOW}DEMO ENVIRONMENT (Full - All in Docker):${NC}"
+        echo "  demo-docker-start  - Start complete demo stack (equals: docker compose --profile demo up)"
+        echo "  demo-docker-stop   - Stop complete demo stack"
         echo ""
         echo -e "${YELLOW}EXAMPLES:${NC}"
-        echo "  ./dev.sh start           # Start backend locally"
-        echo "  ./dev.sh logs            # View live logs"
-        echo "  ./dev.sh test-ai         # Check AI readiness"
-        echo "  ./dev.sh docker-start    # Start containerized"
-        echo "  ./dev.sh demo-start      # Start Redis + target machine"
+        echo "  ./dev.sh start                # Start backend locally"
+        echo "  ./dev.sh logs                 # View live logs"
+        echo "  ./dev.sh test-ai              # Check AI readiness"
+        echo "  ./dev.sh docker-start         # Start containerized (no profiles)"
+        echo "  ./dev.sh demo-docker-start    # Full demo (all services in Docker)"
         echo ""
-        echo -e "${GREEN}Quick Start (Demo Mode):${NC}"
-        echo "  1. ./dev.sh demo-start         # Start Redis + target"
-        echo "  2. ./dev.sh start              # Start RAVEN backend"
-        echo "  3. curl http://${UVICORN_HOST}:${UVICORN_PORT}  # Verify Redis connected"
-        echo "  4. Test scans on http://localhost:8080"
+        echo -e "${GREEN}Quick Start (Demo - All Docker):${NC}"
+        echo "  1. ./dev.sh demo-docker-start  # Start all services"
+        echo "  2. curl http://localhost:8000  # Verify backend"
+        echo "  3. http://localhost:8000/docs  # Open API docs"
         echo ""
-        echo -e "${GREEN}Quick Start (Local Development):${NC}"
-        echo "  1. ./dev.sh start              # Start backend"
-        echo "  2. curl http://${UVICORN_HOST}:${UVICORN_PORT}  # Test health"
-        echo "  3. ./dev.sh docker-start       # Or use Docker"
+        echo -e "${GREEN}Quick Start (Demo - Hybrid):${NC}"
+        echo "  1. ./dev.sh demo-start         # Start Redis + target (Docker)"
+        echo "  2. ./dev.sh start              # Start backend locally"
+        echo "  3. curl http://localhost:8000  # Verify"
+        echo ""
+        echo -e "${GREEN}Quick Start (Production-like):${NC}"
+        echo "  1. ./dev.sh docker-start       # Start all services (no profiles)"
+        echo "  2. curl http://localhost:8000  # Test backend"
         echo ""
         ;;
 esac

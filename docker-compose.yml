@@ -201,7 +201,10 @@ services:
       raven-network:
         aliases:
           - scanner-service  # Consistent alias for backend-api
-      default:  # Access to host's default network for external scanning
+    # Allow external network scanning (raven-network can reach external IPs)
+    # Add host DNS access for external IP resolution
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     profiles:
       - with-scanners
@@ -342,7 +345,10 @@ services:
       raven-network:
         aliases:
           - mitigator-service  # Consistent alias for backend-api
-      default:  # Access to host's default network for external resources
+    # Allow external resource access (package registries, Git repos)
+    # Add host DNS and Ollama LLM access
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     profiles:
       - with-mitigator

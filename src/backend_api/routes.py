@@ -23,11 +23,6 @@ from src.backend_api.models import (
     ScanRequest,
     ScanResponse,
     ScanSummaryItem,
-    SonarQubeCredentialsRequest,
-    SonarQubeCredentialsResponse,
-    SonarQubeProjectsResponse,
-    SonarQubeScanRequest,
-    SonarQubeScanResponse,
     SystemMitigationRequest,
     SystemRollbackRequest,
     VulnerabilityResponse,
@@ -117,45 +112,87 @@ async def _execute_system_mitigation_background(
         job_manager.set_failed(mitigation_id, str(mitigation_error))
 
 
-async def _execute_sonarqube_scan_background(
+async def _execute_web_scan_background(
     scan_id: str,
     target: str,
-    project_key: str | None,
-    token: str | None,
-    organization: str | None,
-    endpoint: str | None,
-    include_hotspots: bool,
 ) -> None:
-    """Execute SonarQube scan in background and update job status."""
+    """Execute web vulnerability scan in background and update job status."""
     job_manager = get_job_manager()
 
     try:
         job_manager.set_processing(scan_id)
-        logger.info(f"Background SonarQube scan started: {scan_id}")
+        logger.info(f"Background web scan started: {scan_id}")
+
+        # Execute web scan in thread pool
+        result = await asyncio.to_thread(
+            ScanService.execute_web_scan,
+            target=target,
+        )
+
+        job_manager.set_completed(scan_id, result)
+        logger.info(f"Background web scan completed: {scan_id}")
+
+    except Exception as scan_error:
+        logger.error(f"Background web scan failed for {scan_id}: {scan_error}", exc_info=True)
+        job_manager.set_failed(scan_id, str(scan_error))
+
+
+async def _execute_codeql_scan_background(
+    scan_id: str,
+    source_path: str,
+    language: str,
+) -> None:
+    """Execute CodeQL code scan in background and update job status."""
+    job_manager = get_job_manager()
+
+    try:
+        job_manager.set_processing(scan_id)
+        logger.info(f"Background CodeQL scan started: {scan_id}")
+
+        # Execute code scan in thread pool
+        result = await asyncio.to_thread(
+            ScanService.execute_code_scan,
+            target=source_path,
+            language=language,
+        )
+
+        job_manager.set_completed(scan_id, result)
+        logger.info(f"Background CodeQL scan completed: {scan_id}")
+
+    except Exception as scan_error:
+        logger.error(f"Background CodeQL scan failed for {scan_id}: {scan_error}", exc_info=True)
+        job_manager.set_failed(scan_id, str(scan_error))
+
+
+async def _execute_api_scan_background(
+    scan_id: str,
+    target: str,
+    openapi_spec_url: str | None,
+) -> None:
+    """Execute API vulnerability scan in background and update job status."""
+    job_manager = get_job_manager()
+
+    try:
+        job_manager.set_processing(scan_id)
+        logger.info(f"Background API scan started: {scan_id}")
 
         # Build scan kwargs
-        scan_kwargs = {
-            "project_key": project_key,
-            "token": token,
-            "organization": organization,
-            "endpoint": endpoint,
-            "include_hotspots": include_hotspots,
-        }
-        # Remove None values to use defaults from config
-        scan_kwargs = {k: v for k, v in scan_kwargs.items() if v is not None}
+        scan_kwargs = {}
+        if openapi_spec_url is not None:
+            scan_kwargs["openapi_spec_url"] = openapi_spec_url
 
-        # Execute scan in thread pool
+        # Execute API scan in thread pool
         result = await asyncio.to_thread(
-            ScanService.execute_sonarqube_scan,
+            ScanService.execute_api_scan,
             target=target,
             **scan_kwargs
         )
 
         job_manager.set_completed(scan_id, result)
-        logger.info(f"Background SonarQube scan completed: {scan_id}")
+        logger.info(f"Background API scan completed: {scan_id}")
 
     except Exception as scan_error:
-        logger.error(f"Background SonarQube scan failed for {scan_id}: {scan_error}", exc_info=True)
+        logger.error(f"Background API scan failed for {scan_id}: {scan_error}", exc_info=True)
         job_manager.set_failed(scan_id, str(scan_error))
 
 
@@ -337,176 +374,15 @@ async def scan_nmap(request: ScanRequest) -> dict[str, Any]:
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/api/web-vuln-scan", response_model=VulnerabilityResponse, tags=["scanning"])
-def web_vulnerability_scan(request: WebScanRequest) -> dict[str, Any]:
-    """Execute web vulnerability scan via ScanService.
-
-    Args:
-        request: Web scan request with target URL.
-
-    Returns:
-        Normalized vulnerability response.
-
-    Raises:
-        HTTPException: If scan execution fails.
-    """
-    logger.info(f"Web vulnerability scan requested: {request.target}")
-
-    try:
-        result = ScanService.execute_web_scan(target=request.target)
-        return {
-            "status": result.get("status", "success"),
-            "target": result.get("target", request.target),
-            "vulnerabilities": result.get("vulnerabilities", []),
-            "results": result.get("results"),
-        }
-    except Exception as e:
-        logger.error(f"Web scan failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e)) from e
-
-
-# ============================================================================
-# CodeQL Code Scan Endpoints (Scanner Service)
-# ============================================================================
-
-@router.post("/api/code-scan/codeql", tags=["scanning"])
-def code_scan_codeql(request: CodeQLScanRequest) -> dict[str, Any]:
-    """Run CodeQL code scan on source path. Returns vulnerabilities and SARIF path.
-
-    This endpoint uses CodeQL via the Scanner Service container.
-
-    Args:
-        request: CodeQL scan request with source_path and language.
-
-    Returns:
-        Scan results with vulnerabilities and SARIF path.
-    """
-    try:
-        result = ScanService.execute_code_scan(
-            target=request.source_path,
-            language=request.language,
-        )
-        return result
-    except Exception as e:
-        logger.exception("CodeQL scan failed")
-        raise HTTPException(status_code=500, detail=str(e)) from e
-
-
-# ============================================================================
-# SonarQube/SonarCloud Code Scan Endpoints (Async)
-# ============================================================================
-
-@router.post(
-    "/api/code-scan/sonarqube/validate",
-    response_model=SonarQubeCredentialsResponse,
-    tags=["scanning"]
-)
-async def validate_sonarqube_credentials(
-    request: SonarQubeCredentialsRequest
-) -> dict[str, Any]:
-    """Validate SonarQube/SonarCloud credentials asynchronously.
-
-    Tests the provided token and organization against the SonarQube/SonarCloud
-    API to verify they are valid.
-
-    Args:
-        request: Credentials to validate.
-
-    Returns:
-        Validation result with user info if valid.
-    """
-    logger.info("SonarQube credential validation requested")
-
-    try:
-        from src.services.scanner_gateway.scanners.sonarqube_service import SonarQubeService
-
-        scanner = SonarQubeService()
-
-        # Execute validation in thread pool for async support
-        result = await asyncio.to_thread(
-            scanner.validate_credentials,
-            token=request.token,
-            organization=request.organization,
-            endpoint=request.endpoint,
-        )
-
-        return {
-            "valid": result.get("valid", False),
-            "user": result.get("user"),
-            "name": result.get("name"),
-            "email": result.get("email"),
-            "error": result.get("error"),
-        }
-    except Exception as e:
-        logger.error(f"Credential validation failed: {e}")
-        return {
-            "valid": False,
-            "error": str(e),
-        }
-
-
-@router.post(
-    "/api/code-scan/sonarqube/projects",
-    response_model=SonarQubeProjectsResponse,
-    tags=["scanning"]
-)
-async def list_sonarqube_projects(
-    request: SonarQubeCredentialsRequest
-) -> dict[str, Any]:
-    """List available projects in SonarQube/SonarCloud asynchronously.
-
-    Returns all projects accessible to the provided credentials
-    within the specified organization.
-
-    Args:
-        request: Credentials to use for listing projects.
-
-    Returns:
-        List of available projects.
-    """
-    logger.info("SonarQube project listing requested")
-
-    try:
-        from src.services.scanner_gateway.scanners.sonarqube_service import SonarQubeService
-
-        scanner = SonarQubeService()
-
-        # Execute in thread pool for async support
-        result = await asyncio.to_thread(
-            scanner.list_projects,
-            token=request.token,
-            organization=request.organization,
-            endpoint=request.endpoint,
-        )
-
-        return {
-            "status": result.get("status", "success"),
-            "count": result.get("count", 0),
-            "projects": result.get("projects", []),
-            "error": result.get("error"),
-        }
-    except Exception as e:
-        logger.error(f"Project listing failed: {e}")
-        return {
-            "status": "error",
-            "count": 0,
-            "projects": [],
-            "error": str(e),
-        }
-
-
-@router.post("/api/code-scan/sonarqube", response_model=SonarQubeScanResponse, tags=["scanning"])
-async def code_scan_sonarqube(request: SonarQubeScanRequest) -> dict[str, Any]:
-    """Execute async static code analysis scan via SonarQube/SonarCloud.
-
-    Fetches existing analysis results from SonarQube/SonarCloud for the
-    specified project. The project must already be analyzed in SonarCloud.
+@router.post("/api/web-vuln-scan", response_model=ScanResponse, tags=["scanning"])
+async def web_vulnerability_scan(request: WebScanRequest) -> dict[str, Any]:
+    """Submit web vulnerability scan to job queue.
 
     This endpoint is fully async - it queues the scan and returns immediately.
     Poll /api/jobs/{scan_id} for results.
 
     Args:
-        request: Code scan request with target GitHub URL and optional credentials.
+        request: Web scan request with target URL.
 
     Returns:
         Scan submission response with scan_id for tracking.
@@ -515,61 +391,111 @@ async def code_scan_sonarqube(request: SonarQubeScanRequest) -> dict[str, Any]:
     config = Settings()
     job_manager = get_job_manager()
 
-    logger.info(f"SonarQube code scan requested: {request.target}")
-
     # Generate scan_id
     scan_id = str(uuid.uuid4())
-    logger.info(f"Generated scan_id for SonarQube scan: {scan_id}")
+    logger.info(f"Generated scan_id for web scan: {scan_id}")
+
+    logger.info(f"Web vulnerability scan requested: {request.target} [scan_id: {scan_id}]")
 
     try:
         # Submit job to queue
         payload = {
             "target": request.target,
-            "scan_type": "sonarqube",
-            "project_key": request.project_key,
+            "scan_type": "web",
         }
 
         success = job_manager.submit_job(
             job_id=scan_id,
-            job_type="code-scan",
+            job_type="scan",
             target=request.target,
             payload=payload,
         )
 
         if not success:
-            logger.error(f"Failed to submit SonarQube scan job {scan_id}")
+            logger.error(f"Failed to submit web scan job {scan_id}")
             raise HTTPException(
                 status_code=503,
                 detail="Job queue unavailable. Check Redis connection."
             )
 
         # Start scan execution in background (non-blocking)
-        asyncio.create_task(_execute_sonarqube_scan_background(
-            scan_id=scan_id,
-            target=request.target,
-            project_key=request.project_key,
-            token=request.token,
-            organization=request.organization,
-            endpoint=request.endpoint,
-            include_hotspots=request.include_hotspots,
-        ))
+        asyncio.create_task(_execute_web_scan_background(scan_id, request.target))
 
         return {
             "status": "queued",
+            "scan_id": scan_id,
+            "message": "Web vulnerability scan submitted successfully and will be processed in background",
             "target": request.target,
-            "project_key": request.project_key,
-            "summary": None,
-            "vulnerabilities": [],
-            "bugs": [],
-            "code_smells": [],
-            "security_hotspots": [],
-            "error": None,
         }
 
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"SonarQube scan submission failed: {e}")
+        logger.error(f"Web scan submission failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+# ============================================================================
+# CodeQL Code Scan Endpoints (Scanner Service)
+# ============================================================================
+
+@router.post("/api/code-scan/codeql", response_model=ScanResponse, tags=["scanning"])
+async def code_scan_codeql(request: CodeQLScanRequest) -> dict[str, Any]:
+    """Submit CodeQL code scan to job queue.
+
+    This endpoint is fully async - it queues the scan and returns immediately.
+    Poll /api/jobs/{scan_id} for results.
+
+    Args:
+        request: CodeQL scan request with source_path and language.
+
+    Returns:
+        Scan submission response with scan_id for tracking.
+    """
+    job_manager = get_job_manager()
+
+    # Generate scan_id
+    scan_id = str(uuid.uuid4())
+    logger.info(f"Generated scan_id for CodeQL scan: {scan_id}")
+
+    logger.info(f"CodeQL code scan requested: {request.source_path} [language: {request.language}] [scan_id: {scan_id}]")
+
+    try:
+        # Submit job to queue
+        payload = {
+            "target": request.source_path,
+            "scan_type": "codeql",
+            "language": request.language,
+        }
+
+        success = job_manager.submit_job(
+            job_id=scan_id,
+            job_type="code-scan",
+            target=request.source_path,
+            payload=payload,
+        )
+
+        if not success:
+            logger.error(f"Failed to submit CodeQL scan job {scan_id}")
+            raise HTTPException(
+                status_code=503,
+                detail="Job queue unavailable. Check Redis connection."
+            )
+
+        # Start scan execution in background (non-blocking)
+        asyncio.create_task(_execute_codeql_scan_background(scan_id, request.source_path, request.language))
+
+        return {
+            "status": "queued",
+            "scan_id": scan_id,
+            "message": "CodeQL code scan submitted successfully and will be processed in background",
+            "target": request.source_path,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"CodeQL scan submission failed: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
@@ -577,17 +503,65 @@ async def code_scan_sonarqube(request: SonarQubeScanRequest) -> dict[str, Any]:
 # API Scan Endpoints
 # ============================================================================
 
-@router.post("/api/api-scan", tags=["scanning"])
-def api_scan(request: APIScanRequest) -> dict[str, Any]:
-    """Run API vulnerability scan (over-exposure, IDOR)."""
+@router.post("/api/api-scan", response_model=ScanResponse, tags=["scanning"])
+async def api_scan(request: APIScanRequest) -> dict[str, Any]:
+    """Submit API vulnerability scan to job queue.
+
+    This endpoint is fully async - it queues the scan and returns immediately.
+    Poll /api/jobs/{scan_id} for results.
+
+    Detects IDOR, over-exposure, and excessive data in API responses.
+
+    Args:
+        request: API scan request with target URL and optional OpenAPI spec.
+
+    Returns:
+        Scan submission response with scan_id for tracking.
+    """
+    job_manager = get_job_manager()
+
+    # Generate scan_id
+    scan_id = str(uuid.uuid4())
+    logger.info(f"Generated scan_id for API scan: {scan_id}")
+
+    logger.info(f"API vulnerability scan requested: {request.target} [scan_id: {scan_id}]")
+
     try:
-        result = ScanService.execute_api_scan(
+        # Submit job to queue
+        payload = {
+            "target": request.target,
+            "scan_type": "api",
+            "openapi_spec_url": request.openapi_spec_url,
+        }
+
+        success = job_manager.submit_job(
+            job_id=scan_id,
+            job_type="scan",
             target=request.target,
-            openapi_spec_url=request.openapi_spec_url,
+            payload=payload,
         )
-        return result
+
+        if not success:
+            logger.error(f"Failed to submit API scan job {scan_id}")
+            raise HTTPException(
+                status_code=503,
+                detail="Job queue unavailable. Check Redis connection."
+            )
+
+        # Start scan execution in background (non-blocking)
+        asyncio.create_task(_execute_api_scan_background(scan_id, request.target, request.openapi_spec_url))
+
+        return {
+            "status": "queued",
+            "scan_id": scan_id,
+            "message": "API vulnerability scan submitted successfully and will be processed in background",
+            "target": request.target,
+        }
+
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.exception("API scan failed")
+        logger.error(f"API scan submission failed: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
@@ -957,4 +931,43 @@ def list_mitigations() -> dict[str, Any]:
         ) from e
     except Exception as e:
         logger.error(f"Failed to list mitigations: {e}")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.get("/api/scans", response_model=ScanListResponse, tags=["scanning"])
+def list_scans() -> dict[str, Any]:
+    """List all scan jobs with status (queued, processing, completed, failed).
+
+    Data is read from Redis job queue. Most recent first.
+
+    Returns:
+        List of scan jobs with job_id, status, target, timestamps, and error if failed.
+    """
+    job_manager = get_job_manager()
+    
+    try:
+        jobs = job_manager.list_jobs(job_type="scan")
+        
+        # Convert to ScanSummaryItem objects
+        items = [
+            ScanSummaryItem(
+                job_id=j.get("job_id", ""),
+                status=j.get("status", "unknown"),
+                target=j.get("target", ""),
+                scan_type=j.get("scan_type"),
+                created_at=j.get("created_at"),
+                started_at=j.get("started_at"),
+                completed_at=j.get("completed_at"),
+                error=j.get("error"),
+            )
+            for j in jobs
+        ]
+        
+        # Sort by created_at descending (most recent first)
+        items.sort(key=lambda s: (s.created_at or ""), reverse=True)
+        
+        return {"scans": items, "total": len(items)}
+        
+    except Exception as e:
+        logger.error(f"Failed to list scans: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
