@@ -68,8 +68,21 @@ COPY www/ /var/www/html/
 RUN echo "<h1>Target Machine</h1>" > /var/www/html/index.html
 
 # -----------------------------------------
-# Expose ONLY static ports (configurable via build args)
+# Expose static ports + random port range
 # -----------------------------------------
+# NOTE: These EXPOSE statements are for documentation only.
+# Ports are NOT mapped to host in docker-compose.yml
+# Only accessible from within Docker network (raven-network)
+# This ensures security tools (nmap, nikto) remain isolated
+
+# Static service ports
 EXPOSE ${APACHE_PORT} ${MYSQL_PORT}
+
+# SSH and FTP
+EXPOSE 22 21
+
+# Random port range (dynamically allocated at runtime)
+# Individual ports are opened by start.sh script
+EXPOSE ${RANDOM_PORT_MIN}-${RANDOM_PORT_MAX}
 
 CMD ["/start.sh"]

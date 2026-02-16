@@ -2,9 +2,11 @@
 # Contains: nmap, nikto, and other security scanning tools
 # Runs on isolated Docker network with no outbound internet access
 
-FROM ubuntu:22.04
+FROM python:3.13-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
 
 # ============================================================================
 # Install Security Scanning Tools
@@ -12,8 +14,6 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     # Network scanning
     nmap \
-    # Web vulnerability scanning
-    nikto \
     # Utilities
     curl \
     wget \
@@ -23,10 +23,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dnsutils \
     whois \
     telnet \
-    python3 \
-    python3-pip \
+    # Build tools (needed for some Python packages)
+    build-essential \
+    git \
     # Cleanup
     && rm -rf /var/lib/apt/lists/*
+
+# ============================================================================
+# Install Nikto (Web vulnerability scanner) from GitHub
+# ============================================================================
+RUN git clone --depth 1 https://github.com/sullo/nikto /opt/nikto \
+    && ln -sf /opt/nikto/program/nikto.pl /usr/local/bin/nikto \
+    && chmod +x /opt/nikto/program/nikto.pl
+
+# ============================================================================
+# Install uv for fast Python package management
+# ============================================================================
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 # ============================================================================
 # Install CodeQL CLI (code scan tool - scanner image only)
@@ -42,15 +55,6 @@ RUN wget -q "https://github.com/github/codeql-action/releases/download/${CODEQL_
 ENV PATH="/opt/codeql-bundle:$PATH"
 
 # ============================================================================
-# Install Python Dependencies
-# ============================================================================
-RUN pip3 install --no-cache-dir \
-    fastapi \
-    uvicorn \
-    pydantic \
-    python-multipart
-
-# ============================================================================
 # Create Non-Root User
 # ============================================================================
 RUN useradd -m -u 1000 scanner && \
@@ -63,8 +67,15 @@ WORKDIR /app
 COPY scanner-service/app.py /app/app.py
 COPY scanner-service/requirements.txt /app/requirements.txt
 
-# Install Python requirements
-RUN pip3 install --no-cache-dir -r /app/requirements.txt
+# Copy root pyproject.toml for package versions
+COPY pyproject.toml /app/pyproject.toml
+COPY README.md /app/README.md
+
+# ============================================================================
+# Install Python Dependencies
+# ============================================================================
+# Install dependencies from root pyproject.toml using uv
+RUN uv pip install --system --no-cache .
 
 USER scanner
 
@@ -77,6 +88,9 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
 # ============================================================================
 # Expose Scanner Service Port
 # ============================================================================
+# NOTE: This EXPOSE is for documentation only.
+# Port is NOT mapped to host in docker-compose.yml
+# Only accessible from within Docker network (raven-network)
 EXPOSE 8100
 
 # ============================================================================

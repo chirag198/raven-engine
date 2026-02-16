@@ -1,3 +1,36 @@
+# ============================================================================
+# RAVEN Engine - Docker Compose Configuration
+# ============================================================================
+#
+# USAGE MODES:
+#
+# 1. DEMO MODE (Internal Testing):
+#    docker compose --profile demo up
+#    - Starts: backend-api, redis, scanner-service, target-machine, mitigator-service
+#    - Scanner: ISOLATED (can only scan target-machine)
+#    - Target: ISOLATED (only within Docker network)
+#    - Backend/Mitigator: Can access host (for Ollama LLM)
+#    - perfect for testing with LLM integration
+#
+# 2. PRODUCTION MODE (External Scanning & Remediation):
+#    docker compose --profile with-scanners --profile with-mitigator up
+#    - Starts: backend-api, redis, scanner-service-prod, mitigator-service-prod
+#    - Scanner can scan EXTERNAL systems/IPs outside Docker network
+#    - Mitigator can access external resources (packages, Git repos, vulnerability DBs)
+#    - Both have full network capabilities for their respective functions
+#    - Backend-api remains accessible on port 8000
+#
+# 3. MINIMAL MODE (Backend Only):
+#    docker compose up
+#    - Starts: backend-api, redis only
+#    - No scanner or target services
+#
+# 4. WITH NGINX (Optional):
+#    docker compose --profile with-nginx up
+#    - Adds nginx reverse proxy on ports 80/443
+#
+# ============================================================================
+
 services:
   # Redis for job queuing and caching (Phase 1-4)
   # Used by JobManager for async mitigation job processing
@@ -6,7 +39,8 @@ services:
     image: redis:7-alpine
     container_name: raven-redis
     ports:
-      - "6379:6379"
+      # Bind to localhost only for debugging - can be removed entirely for production
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -67,6 +101,10 @@ services:
     networks:
       - raven-network
 
+    # Allow backend-api to reach host for Ollama/LLM
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
     restart: unless-stopped
     user: "0:0"
 
@@ -75,7 +113,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 10s
+      start_period: 45s
 
     volumes:
       # Mount for development (optional)
@@ -107,12 +145,10 @@ services:
     profiles:
       - with-nginx
 
-  # Scanner Service - Isolated Container with Security Tools
-  # Contains: nmap, nikto, and other penetration testing tools
-  # Runs on isolated docker network with NO internet access
-  # Only accessible via docker network, not from localhost
-  #
-  # DEV_MODE: Enables hot reload for scanner service development
+  # Scanner Service - DEMO MODE (Isolated)
+  # For testing with target-machine only
+  # Runs on isolated docker network with NO external access
+  # NOT accessible from host machine - only via Docker network (raven-network)
   scanner-service:
     build:
       context: .
@@ -122,23 +158,22 @@ services:
       - DEV_MODE=${DEV_MODE:-false}
       - LOG_LEVEL=INFO
       - PYTHONUNBUFFERED=1
-    ports:
-      # Only expose internally (not to localhost for security)
-      - "127.0.0.1:8100:8100"
+      - SCAN_MODE=demo
+    # No port mappings - only accessible from Docker network
     networks:
-      - raven-network
+      raven-network:
+        aliases:
+          - scanner-service  # Consistent alias for backend-api
     restart: unless-stopped
     profiles:
       - demo
-      - with-scanners
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8100/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
-    # Disable outbound network access (security isolation)
-    # dns: 127.0.0.1  # Comment out to enforce strict network isolation
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    # Strict isolation for demo mode
     cap_drop:
       - NET_RAW
     volumes:
@@ -147,9 +182,53 @@ services:
       # Code scan: mount source code dir so /scan/codeql can use source_path (e.g. /app/input/code)
       - ./input:/app/input:ro
 
+  # Scanner Service - PRODUCTION MODE (External Network Access)
+  # For scanning real external systems/IPs outside Docker network
+  # Can reach external networks while still integrated with backend-api
+  # Use profile: with-scanners (without demo)
+  scanner-service-prod:
+    build:
+      context: .
+      dockerfile: scanner-service/Dockerfile
+    container_name: raven-scanner-service-prod
+    environment:
+      - DEV_MODE=${DEV_MODE:-false}
+      - LOG_LEVEL=INFO
+      - PYTHONUNBUFFERED=1
+      - SCAN_MODE=production
+    # No port mappings - accessed via backend-api only
+    networks:
+      raven-network:
+        aliases:
+          - scanner-service  # Consistent alias for backend-api
+      default:  # Access to host's default network for external scanning
+    restart: unless-stopped
+    profiles:
+      - with-scanners
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8100/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    # Production mode: Enable network capabilities for scanning
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    # DNS: Use host DNS for external resolution
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    volumes:
+      # Mount app.py for development
+      - ./scanner-service/app.py:/app/app.py:ro
+      # Code scan: mount source code dir
+      - ./input:/app/input:ro
+
   # Vulnerable Target Machine (Demo & Testing)
-  # Intentionally vulnerable Ubuntu machine for security testing
+  # Intentionally vulnerable machine for security testing
   # Services: Apache, MySQL, SSH, FTP, plus random dummy ports (3-7)
+  # NOT accessible from host machine - only via Docker network (raven-network)
   target-machine:
     build:
       context: ./target
@@ -169,11 +248,7 @@ services:
       - RANDOM_PORT_MAX=${TARGET_RANDOM_PORT_MAX:-60000}
       - MIN_RANDOM_PORTS=${TARGET_MIN_RANDOM_PORTS:-3}
       - MAX_RANDOM_PORTS=${TARGET_MAX_RANDOM_PORTS:-7}
-    ports:
-      - "${TARGET_APACHE_PORT:-8080}:${TARGET_APACHE_PORT:-80}"
-      - "${TARGET_MYSQL_PORT:-3306}:${TARGET_MYSQL_PORT:-3306}"
-      - "${TARGET_FTP_PORT:-2121}:21"
-      - "${TARGET_SSH_PORT:-2222}:22"
+    # No port mappings to host - only accessible from Docker network
     networks:
       - raven-network
     restart: unless-stopped
@@ -183,12 +258,10 @@ services:
       - NET_ADMIN
       - NET_RAW
 
-  # Mitigator Service - Isolated Container for Vulnerability Remediation
-  # Contains: LangChain agents for AI-driven code fixes
-  # Handles: Patch generation, test creation, vulnerability remediation
-  # Runs on isolated docker network with NO internet access
-  #
-  # DEV_MODE: Enables hot reload for mitigator service development
+  # Mitigator Service - DEMO MODE (Isolated)
+  # For testing with internal target-machine only
+  # Runs on isolated docker network with NO external access
+  # NOT accessible from host machine - only via Docker network (raven-network)
   mitigator-service:
     build:
       context: .
@@ -197,6 +270,7 @@ services:
     environment:
       # Development Mode
       - DEV_MODE=${DEV_MODE:-false}
+      - MITIGATION_MODE=demo
 
       # LLM Configuration
       - LLM_PROVIDER=auto
@@ -211,14 +285,66 @@ services:
       # Logging
       - LOG_LEVEL=INFO
       - PYTHONUNBUFFERED=1
-    ports:
-      # Only expose internally (not to localhost for security)
-      - "127.0.0.1:8200:8200"
+    # No port mappings - accessible from Docker network
+    # In demo mode: allows LLM access via backend-api
     networks:
-      - raven-network
+      raven-network:
+        aliases:
+          - mitigator-service  # Consistent alias for backend-api
     restart: unless-stopped
     profiles:
       - demo
+    # Allow mitigator to reach host for LLM agents in demo mode
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8200/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    volumes:
+      # Mount source code and input/output directories
+      - ./src:/app/src:ro
+      - ./input:/input:ro
+      - ./output:/output
+      - ./.env:/app/.env:ro
+
+  # Mitigator Service - PRODUCTION MODE (External Network Access)
+  # For real vulnerability remediation with external resource access
+  # Can access external package registries, Git repos, vulnerability databases
+  # Use profile: with-mitigator (without demo)
+  mitigator-service-prod:
+    build:
+      context: .
+      dockerfile: mitigator-service/Dockerfile
+    container_name: raven-mitigator-service-prod
+    environment:
+      # Development Mode
+      - DEV_MODE=${DEV_MODE:-false}
+      - MITIGATION_MODE=production
+
+      # LLM Configuration
+      - LLM_PROVIDER=auto
+      - LLM_MODEL=mistral
+      - OLLAMA_ENDPOINT=http://host.docker.internal:11434
+
+      # Optional: API keys
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY:-}
+      - AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT:-}
+
+      # Logging
+      - LOG_LEVEL=INFO
+      - PYTHONUNBUFFERED=1
+    # No port mappings - accessed via backend-api only
+    networks:
+      raven-network:
+        aliases:
+          - mitigator-service  # Consistent alias for backend-api
+      default:  # Access to host's default network for external resources
+    restart: unless-stopped
+    profiles:
       - with-mitigator
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8200/health"]
@@ -226,6 +352,10 @@ services:
       timeout: 15s
       retries: 3
       start_period: 15s
+    # DNS: Use host DNS for external resolution
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
     volumes:
       # Mount source code and input/output directories
       - ./src:/app/src:ro

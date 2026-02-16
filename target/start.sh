@@ -47,16 +47,44 @@ echo "===================================="
 # ------------------------------
 # Start main services
 # ------------------------------
+echo "Starting main services..."
 service apache2 start
 service ssh start
 service vsftpd start
 service mysql start
 
+# Give services time to start
+sleep 2
+
 # ------------------------------
 # Open dummy random listeners
 # ------------------------------
+echo "Opening random port listeners..."
 for PORT in "${RANDOM_PORTS[@]}"; do
+    echo "  Starting listener on port $PORT"
+    # Use nc (netcat-openbsd) to listen on each random port
+    # -l: listen mode, -k: keep listening after disconnect
+    # 0.0.0.0: bind to all interfaces, PORT: port number
     nohup nc -lk 0.0.0.0 "$PORT" >/dev/null 2>&1 &
+    # Store PID for potential cleanup
+    NC_PID=$!
+    echo "    Listener started (PID: $NC_PID)"
+done
+
+# Give nc listeners time to bind
+sleep 1
+
+# Verify listeners are running
+echo "Verifying listeners..."
+for PORT in "${RANDOM_PORTS[@]}"; do
+    if ss -ltn | grep -q ":${PORT} "; then
+        echo "  ✓ Port $PORT is LISTENING"
+    else
+        echo "  ✗ Port $PORT is NOT listening (retrying...)"
+        # Retry once
+        nohup nc -lk 0.0.0.0 "$PORT" >/dev/null 2>&1 &
+        sleep 0.5
+    fi
 done
 
 # ------------------------------

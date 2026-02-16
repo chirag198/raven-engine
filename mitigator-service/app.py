@@ -13,7 +13,6 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from src.mitigator.tools.sarif_operations import load_sarif_file
 
 from src.mitigator.agents.enums import WorkflowName
 from src.mitigator.config.models.mitigation_config import MitigationConfig

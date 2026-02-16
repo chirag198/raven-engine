@@ -22,6 +22,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # ============================================================================
+# Install uv for fast Python package management
+# ============================================================================
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+# ============================================================================
 # Create Non-Root User
 # ============================================================================
 RUN useradd -m -u 1000 mitigator && \
@@ -39,29 +44,15 @@ COPY --chown=mitigator:mitigator mitigator-service/requirements.txt /app/require
 COPY --chown=mitigator:mitigator mitigator-service/app.py /app/app.py
 COPY --chown=mitigator:mitigator settings.py /app/settings.py
 
+# Copy root pyproject.toml for package versions
+COPY --chown=mitigator:mitigator pyproject.toml /app/pyproject.toml
+COPY --chown=mitigator:mitigator README.md /app/README.md
+
 # ============================================================================
 # Install Python Dependencies
 # ============================================================================
-# Install core dependencies
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
-    pip install --no-cache-dir \
-    fastapi \
-    uvicorn \
-    pydantic \
-    python-multipart \
-    requests \
-    redis \
-    langchain \
-    langchain-community \
-    langchain-ollama \
-    langchain-openai \
-    langgraph \
-    langgraph-checkpoint-sqlite \
-    pydantic-settings \
-    && rm -rf /root/.cache
-
-# Note: Full pyproject.toml dependencies would be installed in production
-# For this service, we install the core LLM + agent dependencies
+# Install dependencies from root pyproject.toml using uv
+RUN uv pip install --system --no-cache .
 
 USER mitigator
 
@@ -74,6 +65,9 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
 # ============================================================================
 # Expose Mitigator Service Port
 # ============================================================================
+# NOTE: This EXPOSE is for documentation only.
+# Port is NOT mapped to host in docker-compose.yml
+# Only accessible from within Docker network (raven-network)
 EXPOSE 8200
 
 # ============================================================================
